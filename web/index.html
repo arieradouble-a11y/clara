@@ -146,6 +146,39 @@
     overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .clara-vh:focus { outline: none; }
   footer { color: var(--muted); font-size: 14px; margin-top: 32px; }
+  /* Document view: a static article, not a transcript. Every rule here exists
+     to make it navigable and stable — nothing animates, nothing announces. */
+  .clara-doc { max-width: 40em; }
+  .clara-doc h2 { font-size: 22px; line-height: 1.3; margin: 24px 0 8px; }
+  .clara-doc h3 { font-size: 19px; line-height: 1.3; margin: 20px 0 8px; }
+  /* Browser defaults make h4-h6 smaller than body text, which is backwards. */
+  .clara-doc h4, .clara-doc h5, .clara-doc h6 { font-size: 17px; margin: 16px 0 6px; }
+  .clara-doc p, .clara-doc li { font-size: 17px; line-height: 1.65; }
+  .clara-doc ul, .clara-doc ol { padding-left: 1.5em; }
+  .clara-doc img { max-width: 100%; height: auto; }
+  .clara-doc blockquote { margin: 0 0 12px; padding: 2px 0 2px 14px;
+    border-left: 4px solid var(--line); color: var(--muted); }
+  .clara-toc { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px;
+    margin: 0 0 20px; }
+  .clara-toc h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--muted); margin: 0 0 6px; }
+  .clara-toc ol { margin: 0; padding-left: 1.4em; }
+  .clara-toc li { font-size: 16px; line-height: 1.5; }
+  .clara-toc li[data-level="3"] { margin-left: 12px; }
+  .clara-toc li[data-level="4"], .clara-toc li[data-level="5"],
+  .clara-toc li[data-level="6"] { margin-left: 24px; }
+  /* A jump with no visible change is disorienting, especially at high zoom. */
+  .clara-doc :target, .clara-doc [tabindex="-1"]:focus {
+    outline: 3px solid var(--accent); outline-offset: 6px; border-radius: 4px;
+    scroll-margin-top: 12px; }
+  .clara-code { margin: 0 0 16px; }
+  .clara-code figcaption { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+  /* A 1px --line border alone is ~1.2:1 against the page — not a boundary anyone
+     can see. The tint is what actually delimits the block; the border is trim. */
+  .clara-code pre { margin: 0; padding: 10px 12px; overflow-x: auto;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .clara-doc code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: .95em; }
 </style>
 </head>
 <body>
@@ -984,7 +1017,15 @@ function renderAsk(question, d) {
     ? ` <button type="button" class="speak" id="ask-speak-all" aria-label="${t("ask_speak")}">🔊 ${t("ask_speak")}</button>`
     : "";
   $("ask-result").innerHTML = `<p class="ask-q" lang="${escapeHtml(lang)}">${escapeHtml(question)}</p>
-    <h2 class="er-head" id="ask-answer-heading" tabindex="-1">${t("ask_answer")}</h2>${speakAll}${lines}${warn}`;
+    <h2 class="er-head" id="ask-answer-heading" tabindex="-1">${t("ask_answer")}</h2>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px">
+      ${speakAll}
+      <button type="button" class="btn secondary" id="ask-view-doc" aria-pressed="false"
+        aria-controls="ask-doc">${t("view_document")}</button>
+      <span class="hint">${t("doc_view_hint")}</span>
+    </div>
+    <div id="ask-lines">${lines}</div>
+    <div id="ask-doc" class="clara-doc hidden" lang="${escapeHtml(lang)}"></div>${warn}`;
   announceDone(t("sr_ready_lines", { n: (d.lines || []).length }));
   $("ask-answer-heading").focus();
   $("ask-result").querySelectorAll(".speak[data-say]").forEach((b) => {
@@ -993,6 +1034,62 @@ function renderAsk(question, d) {
   if (canSpeak && $("ask-speak-all")) {
     $("ask-speak-all").onclick = () => speak((d.lines || []).map((l) => l.text).join(". "));
   }
+  wireDocView($("ask-view-doc"), d.original || "");
+}
+
+// Two views of the same answer, and the reader picks. Easy Read is a rewrite and
+// can lose things; the document view changes no words at all — it only gives the
+// model's own answer real headings and a table of contents. That is the shape the
+// evidence favours for screen-reader and magnifier users, so it is one click away,
+// never imposed.
+function wireDocView(btn, markdown) {
+  if (!btn) return;
+  let cached = null;
+  btn.onclick = async () => {
+    const showDoc = btn.getAttribute("aria-pressed") !== "true";
+    const doc = $("ask-doc"), lines = $("ask-lines");
+    if (!doc || !lines) return;
+    if (showDoc && !cached) {
+      btn.disabled = true;
+      announceBusy();
+      try {
+        cached = await post("/document",
+          { text: markdown, toc_label: t("toc_label"), code_label: t("code_label") });
+      } catch (e) {
+        showError(e.message);
+        return;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    if (showDoc) {
+      // Server-built markup: every character of the source is escaped there and
+      // only a fixed whitelist of tags is emitted, so there is nothing to inject.
+      doc.innerHTML = cached.html;
+      wireAnchors(doc);
+    }
+    doc.classList.toggle("hidden", !showDoc);
+    lines.classList.toggle("hidden", showDoc);
+    btn.setAttribute("aria-pressed", String(showDoc));
+    announceDone(showDoc
+      ? t("sr_doc_ready", { n: (cached.outline || []).length })
+      : t("sr_lines_view"));
+  };
+}
+
+// The document is injected into a page that has its own URL, so a bare "#id" in
+// an href would be a navigation. Move focus to the heading directly instead —
+// which is also what makes the next Tab continue from there.
+function wireAnchors(root) {
+  root.querySelectorAll('.clara-toc a[href^="#"]').forEach((a) => {
+    a.onclick = (ev) => {
+      const target = root.querySelector(`[id="${CSS.escape(a.getAttribute("href").slice(1))}"]`);
+      if (!target) return;
+      ev.preventDefault();
+      target.focus();
+      target.scrollIntoView({ behavior: SCROLL, block: "start" });
+    };
+  });
 }
 
 // --- Voice: browser speech APIs — zero-dependency, degrade by hiding ----------

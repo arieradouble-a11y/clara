@@ -27,8 +27,16 @@ object in the request body overrides level/grade/lang/annotate — or carries a
 full accessibility profile (`clara.profile`, see docs/accessibility-profile.md).
 A standing profile file can be set once with CLARA_PROFILE=/path/to/profile.json.
 
-Honest costs: two model calls per turn (answer + simplify) — the faithfulness
-check itself is deterministic and free. True token streaming is impossible
+`clara-document` is deliberately different: it does not rewrite at all. The
+answer is passed through untouched and a navigable article — real headings, a
+table of contents, stable anchors — rides along in `clara.document`. That shape
+is the intervention with the strongest evidence behind it for screen-reader and
+magnifier users, it costs one model call instead of two, and because no word
+changes there is nothing that could be lost. `clara.rewritten` is false there,
+so a client never mistakes a vacuous "faithful" for a check that passed.
+
+Honest costs: two model calls per turn (answer + simplify), one for
+`clara-document` — the faithfulness check itself is deterministic and free. True token streaming is impossible
 (the pipeline needs the whole answer), so `stream: true` is emulated. The proxy
 ignores incoming Authorization and uses its own upstream keys; add your own
 auth in front before exposing it publicly.
@@ -43,6 +51,8 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from .docview import to_document
+from .i18n import ui_string
 from .llm import get_provider
 from .llm.base import LLMProvider
 from .profile import load_env_profile, proxy_options, reading_notes, render_instructions, validate_profile
@@ -68,8 +78,12 @@ def parse_model(model: str) -> tuple[str | None, int | None]:
 
     `clara-plain` / `clara-easy-read` / `clara-grade-7` select the level, so any
     chat client with a model picker can switch reading levels with no custom UI.
+    `clara-document` is the odd one out: it rewrites nothing at all.
     """
     m = (model or "").strip().lower()
+    if m in ("clara-document", "clara-doc"):
+        # Not a reading level: shape only, no rewrite. See proxy_chat.
+        return "document", None
     if m == "clara-plain":
         return "plain", None
     if m in ("clara-easy-read", "clara-easyread"):
@@ -89,6 +103,8 @@ class ProxyResult:
     lang: str
     faithfulness: FaithfulnessReport
     profile_applied: bool = False   # an accessibility profile shaped this answer
+    rewritten: bool = True          # False for clara-document: nothing was rewritten
+    document: dict | None = None    # {html, outline, blocks} for the document view
 
 
 def _inject_system(messages: list[dict], text: str) -> list[dict]:
@@ -154,6 +170,24 @@ def proxy_chat(
         extra = reading_notes(profile)
 
     answer = provider.chat(messages, max_tokens=max_tokens, temperature=temperature)
+
+    if level == "document":
+        # Shape, don't rewrite. The content stays byte-for-byte the model's own
+        # answer — still valid markdown for any client — and the navigable
+        # article rides along in the extension block for clients that can use it.
+        # This is the one mode where nothing *can* be lost, because nothing is
+        # changed; `rewritten: False` says so, rather than letting a vacuous
+        # "verified" pass be mistaken for a real check.
+        doc = to_document(answer,
+                          toc_label=ui_string("toc_label", lang, "Contents"),
+                          code_label=ui_string("code_label", lang, "Code"))
+        return ProxyResult(
+            content=answer, original=answer, level=level, grade=None, lang=lang,
+            faithfulness=verify(answer, answer, lang),
+            profile_applied=profile is not None, rewritten=False,
+            document={"html": doc["html"], "outline": doc["outline"]},
+        )
+
     simplified = simplify(answer, level=level, provider=simplifier, grade=grade, lang=lang, extra=extra)
     fr = verify(answer, simplified, lang)
 
@@ -200,6 +234,10 @@ def completion_response(res: ProxyResult, model: str = "") -> dict:
             "faithful": res.faithfulness.ok,
             "faithfulness": faithfulness_dict(res.faithfulness),
             "original_content": res.original,
+            # False means no rewrite happened, so `faithful` is trivially true
+            # and says nothing. Clients must not render it as a check that passed.
+            "rewritten": res.rewritten,
+            **({"document": res.document} if res.document else {}),
         },
     }
 
@@ -229,11 +267,12 @@ def stream_events(res: ProxyResult, model: str = "") -> Iterator[str]:
 
 def models_response() -> dict:
     """The model list clients fetch to populate their picker — one entry per
-    reading level (grade shown at its WCAG-ish default; any clara-grade-N works)."""
+    reading level (grade shown at its WCAG-ish default; any clara-grade-N works),
+    plus `clara-document`, which reshapes without rewriting."""
     return {
         "object": "list",
         "data": [
             {"id": mid, "object": "model", "created": 1700000000, "owned_by": "clara"}
-            for mid in ("clara-plain", "clara-easy-read", "clara-grade-5")
+            for mid in ("clara-plain", "clara-easy-read", "clara-grade-5", "clara-document")
         ],
     }

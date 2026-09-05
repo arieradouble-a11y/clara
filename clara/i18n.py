@@ -24,3 +24,12 @@ def ui_strings() -> dict:
             data = {"en": {}}
         _cache = {lang: strings for lang, strings in data.items() if not lang.startswith("_")}
     return _cache
+
+
+def ui_string(key: str, lang: str = "en", default: str = "") -> str:
+    """One string, with the same fallback chain the clients use: requested
+    language, then English, then the caller's default. Server-side rendering
+    (the document view's labels) needs this — a hardcoded English label inside
+    an otherwise Russian document is read out by the wrong voice."""
+    cat = ui_strings()
+    return cat.get(lang, {}).get(key) or cat.get("en", {}).get(key) or default

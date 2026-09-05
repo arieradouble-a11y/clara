@@ -125,7 +125,13 @@
     "results_heading": "Result",
     "sr_ready_words": "Ready. {n} words.",
     "sr_ready_lines": "Answer ready. {n} lines.",
-    "enter_credentials": "Enter a username and password."
+    "enter_credentials": "Enter a username and password.",
+    "toc_label": "Contents",
+    "view_document": "Read as document",
+    "doc_view_hint": "A navigable article with headings and a table of contents. The words are unchanged.",
+    "sr_doc_ready": "Document view. {n} headings.",
+    "sr_lines_view": "Easy Read view.",
+    "code_label": "Code"
   },
   "ru": {
     "subtitle_html": "Превращает сложный текст в <strong>проверенный</strong> простой язык. Числа, даты и отрицания сверяются, чтобы ничего не потерялось и не перевернулось.",
@@ -252,7 +258,13 @@
     "results_heading": "Результат",
     "sr_ready_words": "Готово. Слов: {n}.",
     "sr_ready_lines": "Ответ готов. Строк: {n}.",
-    "enter_credentials": "Введите имя пользователя и пароль."
+    "enter_credentials": "Введите имя пользователя и пароль.",
+    "toc_label": "Содержание",
+    "view_document": "Читать как документ",
+    "doc_view_hint": "Статья с заголовками и оглавлением, по которой можно перемещаться. Текст не изменён.",
+    "sr_doc_ready": "Вид документа. Заголовков: {n}.",
+    "sr_lines_view": "Вид «Ясный язык».",
+    "code_label": "Код"
   },
   "es": {
     "subtitle_html": "Convierte texto complejo en lenguaje claro <strong>verificado</strong>. Se comprueban números, fechas y negaciones para que nada se pierda ni se invierta en silencio.",
@@ -379,7 +391,13 @@
     "results_heading": "Resultado",
     "sr_ready_words": "Listo. {n} palabras.",
     "sr_ready_lines": "Respuesta lista. {n} líneas.",
-    "enter_credentials": "Introduce usuario y contraseña."
+    "enter_credentials": "Introduce usuario y contraseña.",
+    "toc_label": "Índice",
+    "view_document": "Leer como documento",
+    "doc_view_hint": "Un artículo navegable con encabezados e índice. El texto no cambia.",
+    "sr_doc_ready": "Vista de documento. {n} encabezados.",
+    "sr_lines_view": "Vista de lectura fácil.",
+    "code_label": "Código"
   },
   "de": {
     "subtitle_html": "Verwandelt komplexen Text in <strong>geprüfte</strong> einfache Sprache. Zahlen, Daten und Verneinungen werden geprüft, damit nichts still verloren geht oder umgedreht wird.",
@@ -506,7 +524,13 @@
     "results_heading": "Ergebnis",
     "sr_ready_words": "Fertig. {n} Wörter.",
     "sr_ready_lines": "Antwort fertig. {n} Zeilen.",
-    "enter_credentials": "Benutzername und Passwort eingeben."
+    "enter_credentials": "Benutzername und Passwort eingeben.",
+    "toc_label": "Inhalt",
+    "view_document": "Als Dokument lesen",
+    "doc_view_hint": "Ein navigierbarer Artikel mit Überschriften und Inhaltsverzeichnis. Der Wortlaut bleibt unverändert.",
+    "sr_doc_ready": "Dokumentansicht. {n} Überschriften.",
+    "sr_lines_view": "Easy-Read-Ansicht.",
+    "code_label": "Code"
   },
   "fr": {
     "subtitle_html": "Transforme un texte complexe en langage clair <strong>vérifié</strong>. Les nombres, les dates et les négations sont contrôlés pour que rien ne soit perdu ni inversé en silence.",
@@ -633,6 +657,12 @@
     "results_heading": "Résultat",
     "sr_ready_words": "Prêt. {n} mots.",
     "sr_ready_lines": "Réponse prête. {n} lignes.",
-    "enter_credentials": "Saisissez un identifiant et un mot de passe."
+    "enter_credentials": "Saisissez un identifiant et un mot de passe.",
+    "toc_label": "Sommaire",
+    "view_document": "Lire comme un document",
+    "doc_view_hint": "Un article navigable avec des titres et un sommaire. Le texte n'est pas modifié.",
+    "sr_doc_ready": "Vue document. {n} titres.",
+    "sr_lines_view": "Vue lecture facile.",
+    "code_label": "Code"
   }
 }

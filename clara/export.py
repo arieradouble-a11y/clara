@@ -15,8 +15,9 @@ from __future__ import annotations
 import html as _html
 
 _CSS = (
-    ":root{--fg:#1a1a1a;--bg:#fff;--muted:#555;--line:#ddd}"
-    "@media(prefers-color-scheme:dark){:root{--fg:#ededed;--bg:#161616;--muted:#aaa;--line:#333}}"
+    ":root{--fg:#1a1a1a;--bg:#fff;--muted:#555;--line:#ddd;--code-bg:#f4f5f7}"
+    "@media(prefers-color-scheme:dark){:root{--fg:#ededed;--bg:#161616;--muted:#aaa;--line:#333;"
+    "--code-bg:#1f1f1f}}"
     "*{box-sizing:border-box}"
     "body{margin:0;background:var(--bg);color:var(--fg);"
     "font:1.15rem/1.6 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}"
@@ -35,6 +36,51 @@ _CSS = (
     "ol.easyread .txt{font-size:1.35rem}"
     "footer{margin-top:2rem;color:var(--muted);font-size:.85rem;"
     "border-top:1px solid var(--line);padding-top:1rem}"
+    # --- document view -------------------------------------------------------
+    # Browser defaults make h4-h6 *smaller* than body text, which is exactly
+    # backwards for a low-vision reader; a deep heading is still a heading.
+    "h4,h5,h6{font-size:1.05rem;line-height:1.3;margin:1.25rem 0 .5rem}"
+    "img{max-width:100%;height:auto}"
+    "blockquote{margin:0 0 1rem;padding:.25rem 0 .25rem 1rem;border-left:4px solid var(--line)}"
+    ".clara-toc{border:1px solid var(--line);border-radius:12px;"
+    "padding:1rem 1.25rem;margin:0 0 2rem}"
+    ".clara-toc h2{font-size:1.1rem;margin:0 0 .5rem}"
+    ".clara-toc ol{margin:0;padding-left:1.5rem}"
+    ".clara-toc li[data-level='3']{margin-left:1rem}"
+    ".clara-toc li[data-level='4'],.clara-toc li[data-level='5'],"
+    ".clara-toc li[data-level='6']{margin-left:2rem}"
+    # Land the reader below the viewport edge, and make it visible where they
+    # landed — a jump with no visible change is disorienting at high zoom.
+    ".clara-doc :target{scroll-margin-top:1rem;outline:3px solid currentColor;"
+    "outline-offset:6px;border-radius:4px}"
+    ".clara-doc [tabindex='-1']:focus{outline:3px solid currentColor;outline-offset:6px}"
+    ".clara-code{margin:0 0 1.25rem}"
+    ".clara-code figcaption{font-size:.85rem;color:var(--muted);margin:0 0 .35rem}"
+    # A 1px --line border alone is ~1.2:1 against the page; the tint is what
+    # actually delimits the block, and the figcaption is what names it.
+    ".clara-code pre{margin:0;padding:.75rem 1rem;overflow-x:auto;"
+    "background:var(--code-bg);border:1px solid var(--line);border-radius:10px}"
+    ".clara-code pre:focus-visible{outline:3px solid currentColor;outline-offset:2px}"
+    "code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.95em}"
+    # --- print ---------------------------------------------------------------
+    # The point of a document is that it can leave the screen: printed, saved as
+    # PDF, handed to someone, read on paper by a person who does not use a
+    # computer at all.
+    "@media print{"
+    "body{background:#fff;color:#000;font-size:12pt}"
+    "main{max-width:none;padding:0}"
+    "h1,h2,h3,h4,h5,h6{break-after:avoid}"
+    "p,li,blockquote{orphans:3;widows:3}"
+    ".clara-toc{break-inside:avoid}"
+    # A horizontal scrollbar does not exist on paper: wrap code instead of
+    # silently cutting the right-hand side off every long line.
+    ".clara-code pre{white-space:pre-wrap;overflow-wrap:break-word;break-inside:avoid;"
+    "background:none;border:1px solid #999}"
+    # A printed link whose destination is invisible is a dead end.
+    "a[href^='http']::after{content:' (' attr(href) ')';font-size:.85em;"
+    "word-break:break-all}"
+    ".clara-toc a::after{content:none}"
+    "}"
 )
 
 
@@ -111,11 +157,22 @@ def document_html(
     blocks: list | None = None,
     footer: str | None = None,
     embed_images: bool = False,
+    toc: bool = True,
+    toc_label: str = "Contents",
+    code_label: str = "Code",
 ) -> str:
     if kind == "easyread":
         body = _easyread_html(lines, embed_images)
     elif kind == "structured":
         body = _blocks_html(blocks or [])
+    elif kind == "document":
+        from .docview import article_html, parse_markdown  # keeps export import-light
+        from .structure import block_from_dict
+
+        doc = [block_from_dict(b) for b in blocks] if blocks else parse_markdown(text or "")
+        # title=None: the page's own <h1> below is the title, and a document has one.
+        body = article_html(doc, title=None, toc=toc, toc_label=toc_label,
+                            code_label=code_label)
     else:
         body = _paragraphs_html(text or "")
     foot = f"<footer>{_html.escape(footer)}</footer>\n" if footer else ""

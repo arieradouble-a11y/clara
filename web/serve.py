@@ -32,6 +32,7 @@ from clara.auth import (  # noqa: E402
     is_admin,
 )
 from clara.board import board  # noqa: E402
+from clara.docview import to_document  # noqa: E402
 from clara.easyread import ask, easy_read  # noqa: E402
 from clara.export import document_html, document_pdf  # noqa: E402
 from clara.i18n import ui_strings  # noqa: E402
@@ -285,13 +286,25 @@ class Handler(BaseHTTPRequestHandler):
                 r = _reviews.add_revision(data.get("id"), data.get("output", ""),
                                           note=data.get("note"), faithful=data.get("faithful"))
                 self._send_json(r) if r else self._send_json({"error": "not found"}, 404)
+            elif self.path == "/document":
+                # Re-shape an answer into a navigable document. Changes no words,
+                # so there is nothing here that could need a faithfulness report.
+                doc = to_document(data.get("text", "") or "",
+                                  title=data.get("title"),
+                                  toc_label=data.get("toc_label", "Contents"),
+                                  code_label=data.get("code_label", "Code"))
+                self._send_json({"html": doc["html"], "outline": doc["outline"],
+                                 "blocks": [block_dict(b) for b in doc["blocks"]]})
             elif self.path == "/export":
                 doc = document_html(title=data.get("title", "Plain-language document"),
                                     lang=data.get("lang", "en"), kind=data.get("kind", "text"),
                                     text=data.get("text"), lines=data.get("lines"),
                                     blocks=data.get("blocks"),
                                     footer=data.get("footer"),
-                                    embed_images=data.get("embed_images", False))
+                                    embed_images=data.get("embed_images", False),
+                                    toc=data.get("toc", True),
+                                    toc_label=data.get("toc_label", "Contents"),
+                                    code_label=data.get("code_label", "Code"))
                 if data.get("format") == "pdf":
                     try:
                         self._send_bytes(document_pdf(doc), "application/pdf", "clara.pdf")

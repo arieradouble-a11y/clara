@@ -16,7 +16,7 @@ import re
 from .lang import get_pack
 from .llm import get_provider
 from .llm.base import LLMProvider
-from .structure import HEADING, Block
+from .structure import CODE, HEADING, Block
 
 # A long document must be simplified in pieces — one giant call gets truncated by
 # the model's max_tokens mid-document. We split on paragraph (then sentence)
@@ -140,18 +140,26 @@ def simplify_blocks(
     and list-ordering are carried through unchanged — so a heading stays a
     heading and a numbered step stays a numbered step. Headings are short and
     rarely need simplifying, so they're passed through verbatim to avoid an LLM
-    call inflating a two-word label into a sentence.
+    call inflating a two-word label into a sentence. Code blocks are passed
+    through byte-for-byte: "simplifying" code corrupts it, and a reader who
+    asked for simpler prose did not ask for different code.
     """
     provider = provider or get_provider()
     system = build_system(level, grade, lang)
     out: list[Block] = []
     for b in blocks:
+        if b.type == CODE:
+            out.append(Block(type=b.type, text=b.text, level=b.level,
+                             ordered=b.ordered, info=b.info))   # verbatim, whitespace included
+            continue
         text = b.text.strip()
         if not text or b.type == HEADING:
-            out.append(Block(type=b.type, text=text, level=b.level, ordered=b.ordered))
+            out.append(Block(type=b.type, text=text, level=b.level,
+                             ordered=b.ordered, info=b.info))
             continue
         # A paragraph can be long enough to need chunking; a list item won't be.
         parts = chunk_text(text, max_chars)
         simplified = "\n\n".join(provider.complete(system, p).strip() for p in parts) if parts else ""
-        out.append(Block(type=b.type, text=simplified.strip(), level=b.level, ordered=b.ordered))
+        out.append(Block(type=b.type, text=simplified.strip(), level=b.level,
+                         ordered=b.ordered, info=b.info))
     return out

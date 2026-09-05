@@ -154,6 +154,7 @@ uvicorn api.main:app --reload
 # GET  /            reference UI
 # POST /simplify    {"text": "...", "level": "plain"}
 # POST /verify      {"source": "...", "output": "..."}   (no LLM, offline)
+# POST /document    {"text": "# markdown ..."}           (no LLM, offline)
 ```
 
 ### As an LLM accessibility proxy (clara-proxy)
@@ -173,6 +174,11 @@ CLARA_PROVIDER=anthropic ANTHROPIC_API_KEY=sk-... uvicorn api.main:app
 - **Reading level = model name**: pick `clara-plain`, `clara-easy-read`, or
   `clara-grade-7` in the client's model picker — no custom UI needed. Defaults
   come from `CLARA_PROXY_LEVEL` / `CLARA_PROXY_GRADE` / `CLARA_PROXY_LANG`.
+- **`clara-document`** is the exception: it rewrites nothing. The answer passes
+  through untouched and a navigable article rides along in `clara.document`
+  (see [document view](#document-view-read-an-answer-instead-of-scrolling-it)).
+  One model call, and `clara.rewritten` is `false` so no client mistakes a
+  vacuous "faithful" for a check that actually ran.
 - The response is standard OpenAI format plus a `clara` extension block
   (faithfulness report + the unmodified original answer) that capable clients
   can surface; others ignore it.
@@ -182,6 +188,49 @@ CLARA_PROVIDER=anthropic ANTHROPIC_API_KEY=sk-... uvicorn api.main:app
 - The proxy ignores incoming `Authorization` and uses its own upstream keys —
   add your own auth in front before exposing it publicly. (FastAPI app only;
   the zero-dependency `web/serve.py` doesn't serve `/v1`.)
+
+### Document view: read an answer instead of scrolling it
+
+The single strongest comparative finding in our [evidence
+base](docs/research/) is not about announcements. Against a navigable document,
+a chat transcript measurably **degrades** blind readers' comprehension — around
+40% fewer main topics recalled and roughly double the error rate — while users
+subjectively *prefer* the chat. Satisfaction is a misleading success metric
+here.
+
+So Clara can re-shape an answer instead of rewriting it: real headings, a
+generated table of contents with stable anchors, labelled code blocks, and a
+print stylesheet.
+
+```bash
+curl -s localhost:8000/document -H 'Content-Type: application/json' \
+  -d '{"text": "# Benefits\n\nYou may be eligible.\n\n## How to apply\n\n1. Fill in form A1."}'
+# -> {"html": "<article class=\"clara-doc\">...", "outline": [...], "blocks": [...]}
+```
+
+```python
+from clara.export import document_html
+open("answer.html", "w", encoding="utf-8").write(
+    document_html(title="Your benefits", kind="document", text=markdown, lang="en"))
+```
+
+Why this earns its place at the top of the roadmap:
+
+- It helps blind and braille readers (~72% of screen-reader users navigate by
+  heading), magnifier users at 8–45x (a static document does not move out from
+  under the lens), readers with cognitive or intellectual disabilities (a
+  persistent artifact instead of a process held in memory), and people using
+  switch, gaze or head-pointer input (one artifact, not a hundred-turn scroll).
+- **It changes no words.** That sidesteps the Deaf community's verbatim-text
+  objection, the null result of the strongest Easy Read randomised trial, and
+  the paternalism critique of automatic simplification, all at once — and it is
+  the one transform in Clara that cannot introduce an error, so it needs no
+  faithfulness report. Simplification stays a separate, opt-in step.
+- It is a transform plus a template: no dependencies, no model call, offline.
+
+In the reference UI it is a toggle on any answer ("Read as document"), never
+imposed. Both labels are translatable, because a hardcoded English "Contents"
+inside a Russian document is read out by the wrong voice.
 
 ### Accessibility profile
 

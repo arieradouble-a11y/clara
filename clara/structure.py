@@ -19,14 +19,17 @@ from dataclasses import dataclass
 HEADING = "heading"
 PARAGRAPH = "paragraph"
 LIST_ITEM = "list_item"
+CODE = "code"             # a fenced code block — never reflowed, never simplified
+QUOTE = "quote"
 
 
 @dataclass
 class Block:
-    type: str                 # HEADING | PARAGRAPH | LIST_ITEM
+    type: str                 # HEADING | PARAGRAPH | LIST_ITEM | CODE | QUOTE
     text: str
     level: int = 0            # source heading level 1-6 (0 for non-headings)
     ordered: bool = False     # LIST_ITEM: numbered (ol) vs bulleted (ul)
+    info: str = ""            # CODE: the fence's language hint, e.g. "python"
 
 
 def blocks_to_text(blocks: list[Block]) -> str:
@@ -36,7 +39,8 @@ def blocks_to_text(blocks: list[Block]) -> str:
 
 
 def block_dict(b: Block) -> dict:
-    return {"type": b.type, "text": b.text, "level": b.level, "ordered": b.ordered}
+    return {"type": b.type, "text": b.text, "level": b.level,
+            "ordered": b.ordered, "info": b.info}
 
 
 def block_from_dict(d: dict) -> Block:
@@ -45,4 +49,5 @@ def block_from_dict(d: dict) -> Block:
         text=str(d.get("text", "")),
         level=int(d.get("level", 0) or 0),
         ordered=bool(d.get("ordered", False)),
+        info=str(d.get("info", "") or ""),
     )

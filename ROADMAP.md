@@ -224,9 +224,18 @@ Three findings reset the plan:
   Rebuilt to one primed-empty announcer, zero live semantics on content, a
   focusable heading per result. Written up, unflattering parts included, in
   [docs/research/fixing-our-own-live-regions.md](docs/research/fixing-our-own-live-regions.md).
-- [ ] **`doc-view`** — render an answer or a whole thread as a static navigable
-  document: `<article>`, real headings, generated contents, no mutation, no live
-  regions, printable, brailleable. Highest-ranked module in the brief; small.
+- [x] **`doc-view`** — an answer as a static navigable document: `<article>`,
+  real headings, a generated table of contents with stable (unicode-safe)
+  anchors, labelled code blocks, a print stylesheet, no mutation, no live
+  regions. Zero dependencies, no model call, and it **changes no words** — the
+  one transform here that cannot introduce an error. Shipped as
+  [clara/docview.py](clara/docview.py), `POST /document` on both servers,
+  `document_html(kind="document")` for a standalone file, a "Read as document"
+  toggle on any answer in the reference UI, and `clara-document` in the proxy
+  (one model call, `clara.rewritten: false` so nobody reads a vacuous "faithful"
+  as a check that ran). Still to do: offer it on the *thread*, not just one
+  answer, and confirm the comprehension claim in the formative sessions below —
+  it is currently borrowed evidence, not our own measurement.
 - [ ] **`delivery`** — commit-policy scheduler (complete / block / sentence /
   raw) plus a **"Stop updating"** control distinct from "Stop generating", and no
   auto-scroll or focus movement during generation. Dynamic content is the

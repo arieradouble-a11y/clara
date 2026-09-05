@@ -29,6 +29,7 @@ from clara.auth import (
     is_admin,
 )
 from clara.board import board
+from clara.docview import to_document
 from clara.easyread import ask, easy_read
 from clara.export import document_html, document_pdf
 from clara.i18n import ui_strings
@@ -121,14 +122,24 @@ class SemanticRequest(BaseModel):
 
 class ExportRequest(BaseModel):
     format: str = "html"          # "html" | "pdf"
-    kind: str = "text"            # "text" | "easyread" | "structured"
+    kind: str = "text"            # "text" | "easyread" | "structured" | "document"
     title: str = "Plain-language document"
     lang: str = "en"
     text: str | None = None
     lines: list[dict] | None = None
-    blocks: list[dict] | None = None   # for kind="structured"
+    blocks: list[dict] | None = None   # for kind="structured" and kind="document"
     footer: str | None = None
     embed_images: bool = False    # inline pictograms as data URIs (offline)
+    toc: bool = True              # kind="document": generate a table of contents
+    toc_label: str = "Contents"
+    code_label: str = "Code"
+
+
+class DocumentRequest(BaseModel):
+    text: str = ""                # markdown (an LLM answer, a fetched page, a draft)
+    title: str | None = None
+    toc_label: str = "Contents"   # both labels are UI chrome, so the caller localises them
+    code_label: str = "Code"
 
 
 class IngestRequest(BaseModel):
@@ -228,11 +239,28 @@ def ingest_endpoint(req: IngestRequest):
             "ocr_applied": res.ocr_applied, "blocks": [block_dict(b) for b in res.blocks]}
 
 
+@app.post("/document")
+def document_endpoint(req: DocumentRequest) -> dict:
+    """Re-shape an answer into a navigable document. Changes no words.
+
+    The evidence for this is stronger than for anything else Clara does: against
+    a chat transcript, a document with real headings and a table of contents
+    measurably improves what blind readers retain. It is also the one transform
+    that cannot introduce an error, because it does not rewrite anything — so it
+    needs no faithfulness report.
+    """
+    doc = to_document(req.text or "", title=req.title, toc_label=req.toc_label,
+                      code_label=req.code_label)
+    return {"html": doc["html"], "outline": doc["outline"],
+            "blocks": [block_dict(b) for b in doc["blocks"]]}
+
+
 @app.post("/export")
 def export_endpoint(req: ExportRequest):
     doc = document_html(title=req.title, lang=req.lang, kind=req.kind,
                         text=req.text, lines=req.lines, blocks=req.blocks, footer=req.footer,
-                        embed_images=req.embed_images)
+                        embed_images=req.embed_images, toc=req.toc, toc_label=req.toc_label,
+                        code_label=req.code_label)
     if req.format == "pdf":
         try:
             pdf = document_pdf(doc)
