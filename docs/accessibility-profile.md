@@ -44,7 +44,8 @@ missing piece: one file, any client, checkable.
   },
   "symbols": {
     "set": "arasaac"
-  }
+  },
+  "delivery": "block"
 }
 ```
 
@@ -71,6 +72,37 @@ Everything except `a11y_profile` is optional; an absent field means
 | `verify.facts` | The reader wants simplified answers **fact-checked** against the original (numbers, dates, negations). |
 | `verify.warn_inline` | Put warnings in the answer text itself, not only in metadata the reader may never see. |
 | `symbols.set` | Preferred pictogram set for symbol-supported output (`"arasaac"`, `"mulberry"`). Reserved in v0.1 — defined here so profiles are stable; Clara's Easy Read endpoints accept the same values. |
+| `delivery` | How the answer may appear **while it is being produced**: `"raw"`, `"sentence"`, `"block"`, or `"complete"`. See below — this is the one field that is about the screen rather than the words. |
+
+#### `delivery`
+
+Every other field in this profile is about what the answer *says*. This one is
+about whether the reader can hold their place while it arrives.
+
+| Value | Commits at | For |
+|---|---|---|
+| `raw` | every token | the common default today; never a good choice, named here so a conformance suite can detect it |
+| `sentence` | sentence ends | readers who want responsiveness but never a half-clause — `"You do not"` inverts before `"…need to pay"` arrives |
+| `block` | blank lines: whole paragraphs, lists, code blocks | a committed unit never changes again |
+| `complete` | end of the answer | magnifier users at 8×–45×, switch and gaze input: nothing ever moves under them |
+
+Two rules for implementations:
+
+- **Degrade conservatively.** A client that cannot honour a policy must fall
+  back to a *slower* one, never a faster one. `block` is always a safe stand-in
+  for `sentence`; `raw` is never a safe stand-in for anything.
+- **A cut is a promise.** Text that has been shown must not change afterwards —
+  no re-wrapping a paragraph, no repairing a half-rendered code block, no
+  re-flowing when the next unit lands.
+
+A profile that sets `delivery` is also asking for a **"Stop updating"** control
+that is distinct from "Stop generating". A reader who has found their place
+needs to stop the screen moving without throwing the answer away; products that
+offer only "Stop generating" force that trade.
+
+Clara's reference implementation is [`clara/delivery.py`](../clara/delivery.py):
+`Delivery(policy).feed(delta)` returns the units that are safe to show, and
+`freeze()` / `thaw()` are the model behind "Stop updating".
 
 ## How clients apply a profile
 
@@ -101,6 +133,9 @@ honest about which fields are enforced and which are requested).
    points at a broken file, and reports `profile_applied` in every response.)
 4. **The user's active choice wins.** An explicit per-conversation action (e.g.
    picking `clara-easy-read` in a model picker) outranks the standing profile.
+5. **Degrade conservatively, never faster.** Where a field trades safety for
+   speed or brevity — `delivery` above all — an implementation that cannot meet
+   the stated value must pick a *more* protective one.
 
 ## Using it with Clara today
 

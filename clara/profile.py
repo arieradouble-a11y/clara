@@ -29,6 +29,8 @@ import json
 import os
 from pathlib import Path
 
+from .delivery import POLICIES
+
 SPEC_VERSION = "0.1"
 
 _LEVELS = {"plain", "easy_read", "grade"}
@@ -51,6 +53,10 @@ EXAMPLE_PROFILE: dict = {
     },
     "verify": {"facts": True, "warn_inline": True},
     "symbols": {"set": "arasaac"},
+    # How the answer may appear on screen. Top-level, not under "format",
+    # because it is not about how the text reads but about whether the reader
+    # can hold their place while it arrives. See clara/delivery.py.
+    "delivery": "block",
 }
 
 
@@ -99,6 +105,10 @@ def validate_profile(profile) -> list[str]:
         errors.append("'symbols' must be an object")
     elif "set" in symbols and not isinstance(symbols["set"], str):
         errors.append("symbols.set must be a string")
+
+    delivery = profile.get("delivery")
+    if delivery is not None and delivery not in POLICIES:
+        errors.append(f"'delivery' must be one of: {', '.join(sorted(POLICIES))}")
     return errors
 
 
@@ -182,6 +192,8 @@ def proxy_options(profile: dict) -> dict:
             out["annotate"] = bool(ver["warn_inline"])
         if ver.get("facts") is False:  # no fact wish -> never annotate either
             out["annotate"] = False
+    if profile.get("delivery") in POLICIES:
+        out["delivery"] = profile["delivery"]
     return out
 
 

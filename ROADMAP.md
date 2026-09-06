@@ -236,12 +236,23 @@ Three findings reset the plan:
   as a check that ran). Still to do: offer it on the *thread*, not just one
   answer, and confirm the comprehension claim in the formative sessions below —
   it is currently borrowed evidence, not our own measurement.
-- [ ] **`delivery`** — commit-policy scheduler (complete / block / sentence /
-  raw) plus a **"Stop updating"** control distinct from "Stop generating", and no
-  auto-scroll or focus movement during generation. Dynamic content is the
-  documented catastrophic failure for magnifier users, who work at 8x–45x.
-  The proxy's "emulated streaming" already implements the `complete` policy —
-  it is a feature, not the apology the docstring calls it.
+- [x] **`delivery`** — [clara/delivery.py](clara/delivery.py): the commit-policy
+  scheduler (raw / sentence / block / complete), `freeze()`/`thaw()` as the model
+  behind a **"Stop updating"** control distinct from "Stop generating", a
+  `delivery` field in the accessibility profile and its schema, and
+  `CLARA_PROXY_DELIVERY` / `"clara": {"delivery": …}` framing the proxy's
+  `stream: true` response. Two invariants hold under a fuzz pass: the units
+  concatenate back byte-for-byte, and the split does not depend on how the text
+  arrived. It never cuts inside a fence, a code span, `**bold**`, a link, a
+  heading or a list. The proxy's "emulated streaming" is indeed the `complete`
+  policy, and the docstring now says so as a feature rather than apologising.
+  Audited our own UIs while here: no focus move or scroll during generation, and
+  programmatic scrolling already respects `prefers-reduced-motion`.
+  Still to do: **the control itself has no home yet** — Clara's UIs do not
+  stream, so there is nothing to freeze; it needs a streaming client (the
+  extension, or a real streaming provider interface) before "Stop updating"
+  is more than a reference implementation. And the defaults below are still
+  guesses.
 - [ ] **Formative sessions before the spec.** Delivery and announcement defaults
   are currently **guesses**. 6–10 disabled participants, including braille and
   magnifier users at real magnification, against the four existing products *and*

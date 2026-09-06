@@ -113,7 +113,9 @@ def test_reading_notes():
 # --- mapping (Mode B) -------------------------------------------------------------
 
 def test_proxy_options_mapping():
-    assert proxy_options(EXAMPLE_PROFILE) == {"level": "easy_read", "lang": "en", "annotate": True}
+    assert proxy_options(EXAMPLE_PROFILE) == {
+        "level": "easy_read", "lang": "en", "annotate": True, "delivery": "block",
+    }
     assert proxy_options({"a11y_profile": "0.1", "verify": {"warn_inline": False}}) == {"annotate": False}
     # facts:false means no fact wish at all -> never annotate either
     assert proxy_options({"a11y_profile": "0.1",

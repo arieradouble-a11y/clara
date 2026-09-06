@@ -20,6 +20,7 @@ Configuration (env), overridable per request:
     CLARA_PROXY_LANG      language pack for verification (default en)
     CLARA_PROXY_ANNOTATE  append a plain-language warning when facts were
                           lost (default on; "0" to disable)
+    CLARA_PROXY_DELIVERY  raw | sentence | block | complete  (default complete)
 
 Per request: the model name picks the level (`clara-plain`, `clara-easy-read`,
 `clara-grade-7`; any other name keeps the env default), and an optional `clara`
@@ -35,11 +36,17 @@ magnifier users, it costs one model call instead of two, and because no word
 changes there is nothing that could be lost. `clara.rewritten` is false there,
 so a client never mistakes a vacuous "faithful" for a check that passed.
 
+`clara.delivery` (see clara/delivery.py) decides where a `stream: true` response
+may be cut: whole blocks, whole sentences, or not until the end. It buys shape,
+not speed — the pipeline must hold the whole answer before it can verify it, so
+nothing here reaches the reader sooner. That is also why `raw` degrades to a
+single frame instead of pretending to stream text it already has.
+
 Honest costs: two model calls per turn (answer + simplify), one for
-`clara-document` — the faithfulness check itself is deterministic and free. True token streaming is impossible
-(the pipeline needs the whole answer), so `stream: true` is emulated. The proxy
-ignores incoming Authorization and uses its own upstream keys; add your own
-auth in front before exposing it publicly.
+`clara-document` — the faithfulness check itself is deterministic and free. True
+token streaming is impossible (the pipeline needs the whole answer), so
+`stream: true` is emulated. The proxy ignores incoming Authorization and uses
+its own upstream keys; add your own auth in front before exposing it publicly.
 """
 from __future__ import annotations
 
@@ -51,6 +58,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from .delivery import COMPLETE, DEFAULT_POLICY, POLICIES, RAW, plan
 from .docview import to_document
 from .i18n import ui_string
 from .llm import get_provider
@@ -105,6 +113,7 @@ class ProxyResult:
     profile_applied: bool = False   # an accessibility profile shaped this answer
     rewritten: bool = True          # False for clara-document: nothing was rewritten
     document: dict | None = None    # {html, outline, blocks} for the document view
+    delivery: str = DEFAULT_POLICY  # how the answer may be revealed (clara/delivery.py)
 
 
 def _inject_system(messages: list[dict], text: str) -> list[dict]:
@@ -154,6 +163,10 @@ def proxy_chat(
         annotate = prof.get("annotate")
     if annotate is None:
         annotate = os.environ.get("CLARA_PROXY_ANNOTATE", "1").strip().lower() not in ("0", "false", "off", "no")
+    delivery = (options.get("delivery") or prof.get("delivery")
+                or os.environ.get("CLARA_PROXY_DELIVERY") or DEFAULT_POLICY)
+    if delivery not in POLICIES:
+        raise ValueError(f"unknown delivery policy: {delivery!r} (expected one of {POLICIES})")
 
     provider = provider or get_provider()
     simplifier = simplifier or provider
@@ -186,6 +199,7 @@ def proxy_chat(
             faithfulness=verify(answer, answer, lang),
             profile_applied=profile is not None, rewritten=False,
             document={"html": doc["html"], "outline": doc["outline"]},
+            delivery=delivery,
         )
 
     simplified = simplify(answer, level=level, provider=simplifier, grade=grade, lang=lang, extra=extra)
@@ -202,6 +216,7 @@ def proxy_chat(
         lang=lang,
         faithfulness=fr,
         profile_applied=profile is not None,
+        delivery=delivery,
     )
 
 
@@ -237,6 +252,7 @@ def completion_response(res: ProxyResult, model: str = "") -> dict:
             # False means no rewrite happened, so `faithful` is trivially true
             # and says nothing. Clients must not render it as a check that passed.
             "rewritten": res.rewritten,
+            "delivery": res.delivery,
             **({"document": res.document} if res.document else {}),
         },
     }
@@ -260,9 +276,28 @@ def stream_events(res: ProxyResult, model: str = "") -> Iterator[str]:
         return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
     yield frame({"role": "assistant", "content": ""})
-    yield frame({"content": res.content})
+    for unit in _stream_units(res):
+        yield frame({"content": unit})
     yield frame({}, "stop")
     yield "data: [DONE]\n\n"
+
+
+def _stream_units(res: ProxyResult) -> list[str]:
+    """The answer split where the delivery policy says a cut is safe.
+
+    Note what this is NOT: latency. The pipeline has to hold the whole answer
+    before it can simplify and verify it, so no policy here reaches the reader
+    sooner. What a policy still buys is the *shape* of the updates — a client
+    rendering each frame into a live region announces whole blocks or whole
+    sentences instead of one wall of text, and never a half-sentence.
+
+    `raw` has nothing left to mirror: there is no token arrival to imitate once
+    the answer is already in hand. It honestly degrades to a single frame —
+    slicing the text into fixed-size pieces would be streaming theatre.
+    """
+    if not res.content or res.delivery in (COMPLETE, RAW):
+        return [res.content]
+    return plan(res.content, res.delivery, arrival=len(res.content))
 
 
 def models_response() -> dict:

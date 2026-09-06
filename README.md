@@ -232,6 +232,62 @@ In the reference UI it is a toggle on any answer ("Read as document"), never
 imposed. Both labels are translatable, because a hardcoded English "Contents"
 inside a Russian document is read out by the wrong voice.
 
+### Delivery: when it is safe to change the screen
+
+Every chat product streams tokens straight to the display because it looks
+responsive. For some readers it is the failure mode, not the flourish. A
+magnifier user works at 8×–45×, sees a few words at a time, and cannot follow
+text that reflows underneath the lens — losing your place on every update is
+the single most cited catastrophic failure in the evidence base. Switch, gaze
+and head-pointer users cannot chase a moving target at all.
+
+[`clara/delivery.py`](clara/delivery.py) answers one question deterministically:
+given the text so far, what is safe to put on screen *right now*?
+
+```python
+from clara.delivery import Delivery, BLOCK
+
+d = Delivery(BLOCK)
+for delta in upstream:
+    for unit in d.feed(delta):
+        render(unit)          # append only; never rewrite what is already up
+render(d.close())
+```
+
+| Policy | Commits at | For |
+|---|---|---|
+| `raw` | every token | today's default; named so a conformance suite can detect it |
+| `sentence` | sentence ends | responsive, but never a half-clause — `"You do not"` inverts before `"…need to pay"` lands |
+| `block` | blank lines | whole paragraphs, whole lists, whole code blocks; a committed unit never changes again |
+| `complete` | the end | nothing ever moves under the reader |
+
+Two invariants, both tested (including a fuzz pass over randomly assembled
+markdown): concatenating the units reproduces the input **byte for byte**, and
+for every policy but `raw` the split does **not depend on how the text
+arrived** — network jitter must not change what the reader sees.
+
+It never cuts inside a fenced code block, an inline code span, `**bold**`, a
+`[link](…)`, a heading, or a list (a list that gains items is a list that
+changed). Sentence splitting knows that `1.5`, `example.com` and `А. С. Пушкин`
+are not sentence ends.
+
+`freeze()` / `thaw()` are the model behind a **"Stop updating"** control, which
+is not the same thing as "Stop generating". A reader who has found their place
+needs to stop the screen moving without throwing the answer away; products that
+offer only "Stop generating" force exactly that trade.
+
+Set it per request (`"clara": {"delivery": "block"}`), in the accessibility
+profile (`"delivery": "block"`), or with `CLARA_PROXY_DELIVERY`. It controls
+where a `stream: true` response may be cut — **shape, not speed**: the pipeline
+must hold the whole answer before it can verify it, so no policy here reaches
+the reader sooner, and `raw` honestly degrades to a single frame rather than
+pretending to stream text it already has.
+
+Clara's own UIs are `complete` by construction — they do not stream — so there
+is nothing there for a "Stop updating" button to freeze, and none of them moves
+focus or scrolls while a request is in flight. The control belongs in clients
+that do stream; this module is the reference for them.
+
 ### Accessibility profile
 
 Operating systems have accessibility settings that applications respect; the
