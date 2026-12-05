@@ -193,6 +193,7 @@
   </header>
 
   <div id="authbar" style="display:none; align-items:center; gap:8px; margin-bottom:16px; flex-wrap:wrap"></div>
+  <p><a href="/plan" data-i18n="tab_plan">Action plan</a></p>
 
   <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:20px">
     <div class="tabs" role="tablist" aria-label="Mode" style="margin-bottom:0">
@@ -540,7 +541,7 @@ function metricsHtml(srcR, outR) {
 
 function renderFaith(f) {
   const clean = f.ok && f.warnings.length === 0;
-  const chips = (arr) => arr.map((x) => `<span class="chip">${x}</span>`).join("");
+  const chips = (arr) => arr.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join("");
   let inner = "";
   if (clean) {
     inner = `<p class="title">${t("faithful")}</p><p>${t("faithful_body")}</p>`;
@@ -555,7 +556,7 @@ function renderFaith(f) {
     inner += block(t("changed_ids_dropped"), f.dropped_identifiers || []);
     inner += block(t("changed_ids_added"), f.invented_identifiers || []);
     if (f.warnings.length) {
-      inner += `<ul>` + f.warnings.map((w) => `<li>${w}</li>`).join("") + `</ul>`;
+      inner += `<ul>` + f.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("") + `</ul>`;
     }
   }
   $("faith").innerHTML = `<div class="faith ${clean ? "ok" : "review"}">${inner}</div>`;

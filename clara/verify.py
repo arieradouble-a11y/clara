@@ -32,6 +32,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 
+from .actions import check_relations
 from .facts import inventory
 
 
@@ -44,6 +45,7 @@ class FaithfulnessReport:
     dropped_identifiers: list[str] = field(default_factory=list)
     invented_identifiers: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    relations: dict = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -74,10 +76,15 @@ def verify(source: str, output: str, lang: str = "en") -> FaithfulnessReport:
     warnings: list[str] = []
     # A dropped "not" is only worrying if the output didn't re-express it with an
     # inherently-negative word ("forbidden", "prohibited", …).
-    if s["negation"] > o["negation"] + o["implicit_negation"]:
+    # Compare total negative force (explicit + implicit) on both sides so both:
+    #   - "not permitted" -> "forbidden" stays clean, AND
+    #   - "forbidden" -> "allowed" (dropped implicit negation) IS caught.
+    src_neg = s["negation"] + s["implicit_negation"]
+    out_neg = o["negation"] + o["implicit_negation"]
+    if src_neg > out_neg:
         warnings.append(
-            f"Negation may be lost: source has {s['negation']} negation word(s), "
-            f"simplified has {o['negation']}. Verify the meaning was not inverted."
+            f"Negation may be lost: source has {src_neg} negation word(s), "
+            f"simplified has {out_neg}. Verify the meaning was not inverted."
         )
     if s["obligation"] and o["obligation"] < s["obligation"]:
         warnings.append(
@@ -90,4 +97,16 @@ def verify(source: str, output: str, lang: str = "en") -> FaithfulnessReport:
             f"word(s) (if/unless/except), simplified has {o['condition']}."
         )
 
-    return FaithfulnessReport(dq, iq, dd, idt, di, ii, warnings)
+    # Relation findings remain review warnings, preserving `ok`'s existing
+    # narrow meaning (hard fact inventory only). Full evidence travels in JSON.
+    relations = check_relations(source, output, lang) if max(len(source), len(output)) <= 100_000 else {
+        "available": False, "reason": "text_too_long", "issues": [], "compared": 0,
+    }
+    if relations["issues"]:
+        if lang == "ru":
+            warnings.append("Возможно, изменена связь действия с суммой, сроком или условием. "
+                            "Сопоставьте исходный и изменённый фрагменты в проверке связей.")
+        else:
+            warnings.append("An action's amount, deadline, condition or force may have changed. "
+                            "Compare the source and rewrite in the relation report.")
+    return FaithfulnessReport(dq, iq, dd, idt, di, ii, warnings, relations)

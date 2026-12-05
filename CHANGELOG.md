@@ -10,6 +10,13 @@ import package and CLI command stay `clara`.
 ## [Unreleased]
 
 ### Added
+- **Source-linked action plans (RU/EN):** `/plan` on both Python servers and
+  Next.js, document upload, exact source passages, honest unrecognized coverage,
+  and standalone HTML export. Offline, extractive rules; no model required.
+- **Relation checks:** `/relations` and `faithfulness.relations` compare unique
+  actor/action pairs for changed amounts, deadlines, conditions, submitted
+  material and modality, with unmatched evidence exposed for manual review.
+  Includes a regression set for swaps that preserve the global fact inventory.
 - **Voice mode (reference UI):** dictate a question on the Ask tab (Web Speech
   STT with per-language BCP-47 mapping; the mic hides where unsupported) and
   read any result aloud — whole simplified outputs, whole Easy Read answers, or

@@ -57,3 +57,8 @@ def test_lost_negation_warns_but_hard_facts_ok():
     r = verify("You must not enter.", "You must enter.")
     assert r.ok  # no numbers/dates changed
     assert r.warnings  # but meaning may be inverted -> human review
+
+
+def test_dropped_implicit_negation_warns():
+    assert verify("Smoking is prohibited here.", "Smoking is allowed here.").warnings
+    assert verify("Запрещено курить в помещении.", "Курить можно в помещении.", lang="ru").warnings

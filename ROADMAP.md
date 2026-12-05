@@ -282,6 +282,13 @@ benefits office with nothing" — but they must be argued in the README, and the
 formative sessions must be allowed to answer "do not build this" and have that
 published.
 
+## Source-linked action plans — first release
+
+The first source-linked action-plan and actor/fact relation-check release is
+implemented for RU/EN. See [scope and limitations](docs/action-plan.md): `/plan`,
+`/action-plan`, `/relations`, `clara plan`, evidence links and HTML reading copies.
+The parser is deliberately bounded; target-reader validation remains pending.
+
 ## Non-goals (for now)
 
 - Replacing human review — the whole design assumes a person signs off.

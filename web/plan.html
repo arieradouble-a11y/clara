@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clara — План действий</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--surface:#fff;--ink:#1c2024;--muted:#586270;--line:#cbd2db;--accent:#086d65;--on-accent:#fff;--warn:#725000;--warn-bg:#fff5dc}
+@media(prefers-color-scheme:dark){:root{--bg:#14171a;--surface:#1e2226;--ink:#e8eaed;--muted:#abb5c3;--line:#566171;--accent:#63d6c6;--on-accent:#101719;--warn:#f5d486;--warn-bg:#33290f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:1.05rem/1.65 system-ui,sans-serif}
+main{max-width:76rem;margin:auto;padding:1.5rem 1.25rem 4rem}nav,.row{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}nav{justify-content:space-between;margin-bottom:2rem}
+a{color:var(--accent)}h1{font-size:clamp(1.8rem,4vw,2.6rem);line-height:1.2;margin:.6rem 0}h2{font-size:1.4rem}h3{font-size:1.13rem;margin-top:0}p{margin:.65rem 0}header{max-width:52rem;margin-bottom:1.75rem}.muted{color:var(--muted)}.eyebrow{color:var(--accent);font-weight:700;letter-spacing:.08em;font-size:.8rem}
+.panel,.action{background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:1.3rem;margin:1rem 0}.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1.3rem;align-items:start}.grid>*{min-width:0}
+label{display:block;font-weight:650}textarea,select,input{font:inherit;color:inherit;max-width:100%}textarea{display:block;width:100%;min-height:14rem;padding:1rem;border:1px solid var(--line);border-radius:.5rem;background:var(--bg);resize:vertical}select{padding:.4rem;background:var(--surface);border:1px solid var(--line);border-radius:.4rem}
+button,.button{font:inherit;cursor:pointer;border:1px solid var(--accent);border-radius:.45rem;padding:.65rem 1rem;background:var(--accent);color:var(--on-accent);min-height:2.75rem}button.secondary{background:var(--surface);color:var(--accent)}button:disabled{opacity:.55;cursor:default}.row{margin-top:1rem}
+:focus-visible,[tabindex="-1"]:focus{outline:3px solid var(--accent);outline-offset:3px}.warning{background:var(--warn-bg);color:var(--warn);border-left:.25rem solid var(--warn);padding:1rem;border-radius:.3rem}details{margin:1rem 0}summary{cursor:pointer;font-weight:650;padding:.25rem 0}blockquote{margin:.75rem 0;padding-left:1rem;border-left:.2rem solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}dl{margin:.7rem 0}dt{font-size:.85rem;color:var(--muted);font-weight:700}dd{margin:0 0 .7rem;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding:1rem;background:var(--surface);border:1px solid var(--line);border-radius:.5rem;max-height:35rem;overflow:auto}mark{background:#ffdd75;color:#241b00}.action-head{display:flex;gap:.8rem;align-items:baseline}.number{color:var(--accent);font-weight:750}.status{min-height:1.65rem}#results ol{list-style:none;padding:0}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}[hidden]{display:none!important}
+@media(max-width:48rem){.grid{grid-template-columns:1fr}main{padding:1rem}.panel,.action{padding:1rem}nav{align-items:flex-start}textarea{min-height:12rem}}
+@media print{.no-print,nav,header,#editor,#comparison{display:none!important}.grid{display:block}body{background:white;color:black}main{max-width:none;padding:0}pre{max-height:none;overflow:visible}.action{break-inside:avoid}details>*{display:block}}
+</style>
+</head>
+<body>
+<div class="vh" id="announcer" aria-live="polite" aria-atomic="true"></div>
+<main>
+<nav aria-label="Clara"><a href="/" data-t="back">← Clara</a><label><span data-t="language">Язык документа</span> <select id="language"><option value="ru">Русский</option><option value="en">English</option></select></label></nav>
+<header><p class="eyebrow">CLARA · <span data-t="eyebrow">ОТ ДОКУМЕНТА К ДЕЙСТВИЮ</span></p><h1 data-t="title">Что нужно сделать?</h1><p class="muted" data-t="intro">Действия, суммы, сроки и условия — рядом с фрагментами, из которых они взяты.</p></header>
+<section class="panel" id="editor" aria-labelledby="input-title">
+<h2 id="input-title" data-t="inputTitle">1. Добавьте документ</h2>
+<label for="source" data-t="sourceLabel">Исходный текст</label><textarea id="source" maxlength="100000" aria-describedby="input-hint"></textarea>
+<p class="muted" id="input-hint" data-t="inputHint">До 100 000 символов. Разбор работает без модели. Карточки сохраняют формулировки исходника; сложные фразы требуют ручной проверки.</p>
+<div class="row"><button id="build" data-t="build">Составить план</button><button class="secondary" id="example" data-t="example">Попробовать пример</button><label for="file" data-t="upload">Загрузить TXT, PDF или DOCX</label><input id="file" type="file" accept=".txt,.pdf,.docx,.html,.htm"></div>
+<p class="muted" data-t="privacy">Текст обрабатывает сервер Clara, открытый в этом окне. Разбор плана не отправляет его языковой модели.</p>
+</section>
+<p id="status" class="status"></p>
+<section id="results" hidden aria-labelledby="result-title">
+<div class="row"><h2 id="result-title" tabindex="-1" data-t="resultTitle">2. Действия из документа</h2><button class="secondary no-print" id="save" data-t="save">Сохранить памятку</button></div>
+<p class="no-print"><a id="download-link" hidden download="clara-action-plan.html" data-t="download">Скачать HTML-памятку</a></p>
+<p class="warning" id="coverage"></p>
+<div class="grid"><div><ol id="cards"></ol><div class="panel" id="unresolved"></div></div><aside aria-labelledby="original-title"><h3 id="original-title" data-t="original">Оригинал</h3><p class="muted" data-t="originalHint">Ссылка на карточке выделяет её основание в исходном тексте.</p><pre id="original" tabindex="-1"></pre></aside></div>
+</section>
+<section class="panel" id="comparison" aria-labelledby="compare-title">
+<h2 id="compare-title" data-t="compareTitle">3. Проверьте изменённый текст</h2><p class="muted" data-t="compareHint">Сохранились ли связи: кто выполняет действие, с какой суммой, сроком и условием? Проверка сопоставляет явно названных участников и действия.</p>
+<label for="rewrite" data-t="rewriteLabel">Упрощённая или отредактированная версия</label><textarea id="rewrite" maxlength="100000"></textarea>
+<div class="row"><button id="compare" data-t="compare">Проверить связи</button><button id="swap" class="secondary" data-t="swap">Пример с перепутанными суммами</button></div>
+<div id="relation-report" hidden></div>
+</section>
+</main>
+<script>
+"use strict";
+const API_BASE = "";
+const $ = (id) => document.getElementById(id);
+const STRINGS = {
+ru:{download:"Скачать HTML-памятку",exportReady:"Памятка подготовлена. Если скачивание не началось, нажмите ссылку «Скачать HTML-памятку».",back:"← Clara",language:"Язык документа",eyebrow:"ОТ ДОКУМЕНТА К ДЕЙСТВИЮ",title:"Что нужно сделать?",intro:"Действия, суммы, сроки и условия — рядом с фрагментами, из которых они взяты.",inputTitle:"1. Добавьте документ",sourceLabel:"Исходный текст",inputHint:"До 100 000 символов. Разбор работает без модели. Карточки сохраняют формулировки исходника; сложные фразы требуют ручной проверки.",build:"Составить план",example:"Попробовать пример",upload:"Загрузить TXT, PDF или DOCX",privacy:"Текст обрабатывает сервер Clara, открытый в этом окне. Разбор плана не отправляет его языковой модели.",resultTitle:"2. Действия из документа",save:"Сохранить памятку",original:"Оригинал",originalHint:"Ссылка на карточке выделяет её основание в исходном тексте.",compareTitle:"3. Проверьте изменённый текст",compareHint:"Сохранились ли связи: кто выполняет действие, с какой суммой, сроком и условием? Проверка сопоставляет явно названных участников и действия.",rewriteLabel:"Упрощённая или отредактированная версия",compare:"Проверить связи",swap:"Пример с перепутанными суммами",actor:"Кто",amount:"Сумма",deadline:"Срок",condition:"Условие / исключение",documents:"Что подать / приложить",modality:"Характер действия",facts:"Числа, даты или обозначения",missing:"Не выделено автоматически — проверьте оригинал",evidence:"Фрагмент-основание",show:"Показать в оригинале",unresolved:"Осталось разобрать вручную",nothing:"Действия не распознаны. Это не означает, что в документе нет требований.",coverage:"Распознано фрагментов: {n} из {total}. Это черновая памятка, а не полный список обязанностей. Проверьте карточки и остальные фрагменты; порядок — как в документе.",allParsed:"Все фрагменты получили карточки. Полнота и смысл всё равно требуют проверки.",busy:"Обрабатываю…",done:"План готов. Результат находится после формы.",empty:"Добавьте исходный текст.",emptyRewrite:"Добавьте изменённый текст.",stale:"Текст изменён. Составьте план и выполните проверку заново.",largeFile:"Файл больше 10 МБ. Разделите его на части.",fileLoaded:"Текст загружен. Проверьте его перед составлением плана.",ocr:"Применено распознавание скана. Проверьте имена, числа и даты в загруженном тексте.",reportTitle:"Результат проверки связей",count:"Сопоставлено действий: {n}. Мест для проверки: {issues}.",noIssues:"В сопоставленных действиях различий не найдено. Это не подтверждение правильности или полноты текста.",sameFacts:"Набор чисел, дат и обозначений совпадает. Их связь с действиями всё равно могла измениться.",changed:"Возможное изменение",before:"В оригинале",after:"В изменённом тексте",unmatched:"Не сопоставлено или не распознано",unmatchedHint:"Эти фрагменты проверка не смогла надёжно сопоставить. Здесь могут быть потерянные действия или изменённые участники.",unavailable:"Проверка связей недоступна для этих текстов.",reportDone:"Проверка завершена. Результат находится после кнопки.",required:"Обязанность",not_required:"Обязанность снята",prohibited:"Запрет",negative:"Отрицание — уточните смысл",permitted:"Возможность / разрешение",recommended:"Рекомендация",stated:"Действие в тексте; обязательность не установлена"},
+en:{download:"Download HTML reading copy",exportReady:"Reading copy prepared. If the download did not start, use the Download HTML reading copy link.",back:"← Clara",language:"Document language",eyebrow:"FROM DOCUMENT TO ACTION",title:"What needs to be done?",intro:"Actions, amounts, deadlines and conditions, alongside the passages they come from.",inputTitle:"1. Add a document",sourceLabel:"Source text",inputHint:"Up to 100,000 characters. No model required. Cards preserve source wording; complex sentences need manual review.",build:"Build action plan",example:"Try an example",upload:"Upload TXT, PDF or DOCX",privacy:"The Clara server opened in this window processes the text. Action extraction does not send it to a language model.",resultTitle:"2. Actions from the document",save:"Save a reading copy",original:"Original",originalHint:"Each card links to its highlighted source passage.",compareTitle:"3. Check a rewrite",compareHint:"Are actions still associated with the same person, amount, deadline and condition? The checker matches explicitly named actors and actions.",rewriteLabel:"Simplified or edited version",compare:"Check relations",swap:"Example with swapped amounts",actor:"Who",amount:"Amount",deadline:"Deadline",condition:"Condition / exception",documents:"What to submit / attach",modality:"Force of the statement",facts:"Numbers, dates or identifiers",missing:"Not extracted automatically — check the original",evidence:"Source passage",show:"Show in original",unresolved:"Still needs manual review",nothing:"No actions recognized. This does not mean the document contains no requirements.",coverage:"Recognized {n} of {total} passages. This is a draft reading aid, not a complete list of obligations. Review the cards and remaining passages; order follows the source.",allParsed:"Every passage has a card. Meaning and completeness still need review.",busy:"Processing…",done:"Plan ready. Results follow the form.",empty:"Add the source text.",emptyRewrite:"Add the rewritten text.",stale:"Text changed. Build the plan and run the check again.",largeFile:"The file exceeds 10 MB. Split it into smaller files.",fileLoaded:"Text loaded. Review it before building the plan.",ocr:"OCR was applied. Check names, numbers and dates in the extracted text.",reportTitle:"Relation check results",count:"Actions compared: {n}. Findings to review: {issues}.",noIssues:"No differences found in matched actions. This does not confirm correctness or completeness.",sameFacts:"The inventory of numbers, dates and identifiers is unchanged. Their associations with actions may still have changed.",changed:"Possible change",before:"In the source",after:"In the rewrite",unmatched:"Unmatched or unrecognized",unmatchedHint:"The checker could not reliably match these passages. They may contain omitted actions or changed actors.",unavailable:"Relation checking is unavailable for these texts.",reportDone:"Check complete. Results follow the button.",required:"Required",not_required:"Not required",prohibited:"Prohibited",negative:"Negated — check the meaning",permitted:"Possible / permitted",recommended:"Recommended",stated:"Action stated; obligation not established"}
+};
+const EXAMPLES = {
+ru:"Учебный пример уведомления\n\nЗаявитель обязан подать заявление и копию паспорта до 30 сентября 2026 года, если заявление подаётся впервые.\nЗаявитель обязан оплатить 500 рублей до 30 сентября 2026 года.\nОрганизация обязана оплатить 1000 рублей до 5 октября 2026 года.\nЗаявитель не обязан предоставить справку, если сведения уже есть в реестре.\nДополнительные сведения можно уточнить в приёмной.",
+en:"Example notice for demonstration\n\nThe applicant must submit Form 27B and a passport copy by 30 September 2026, if this is the first application.\nThe applicant must pay 500 rubles by 30 September 2026.\nThe organization must pay 1000 rubles by 5 October 2026.\nThe applicant need not provide a certificate if the register already contains the information.\nFurther information is available at reception."
+};
+let lang = "ru", version = 0, plan = null, busy = false, exportUrl = null;
+const t = (key, vars={}) => Object.entries(vars).reduce((s,[k,v])=>s.replaceAll("{"+k+"}",String(v)),STRINGS[lang][key]||key);
+function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
+function message(text){$("status").textContent=text;$("announcer").textContent="";requestAnimationFrame(()=>{$("announcer").textContent=text;});}
+function invalidate(){if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}$("download-link").hidden=true;$("download-link").removeAttribute("href");version++;plan=null;$("results").hidden=true;$("relation-report").hidden=true;message(t("stale"));}
+function setBusy(value){busy=value;["build","example","file","compare","swap","save"].forEach(id=>{$(id).disabled=value;});}
+function localize(){document.documentElement.lang=lang;document.title="Clara — "+t("title");document.querySelectorAll("[data-t]").forEach(el=>el.textContent=t(el.dataset.t));$("source").lang=$("rewrite").lang=lang;}
+async function request(path,data){const r=await fetch(API_BASE+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const d=await r.json();if(!r.ok)throw new Error(typeof(d.error||d.detail)==="string"?(d.error||d.detail):"HTTP "+r.status);return d;}
+function highlight(span){const chars=Array.from(plan.source),pre=$("original");pre.replaceChildren(document.createTextNode(chars.slice(0,span.start).join("")),node("mark",chars.slice(span.start,span.end).join("")),document.createTextNode(chars.slice(span.end).join("")));pre.focus();pre.querySelector("mark").scrollIntoView({block:"center",behavior:"instant"});}
+function quote(parent,span,label){if(label)parent.append(node("p",label,"muted"));parent.append(node("blockquote",span.text));}
+function renderPlan(data){
+plan=data;$("cards").replaceChildren();$("unresolved").replaceChildren();$("original").textContent=data.source;
+$("coverage").textContent=t("coverage",{n:data.coverage.recognized,total:data.coverage.total});
+for(const [i,item] of data.items.entries()){
+const li=node("li"),article=node("article",undefined,"action"),head=node("div",undefined,"action-head");
+head.append(node("span",String(i+1).padStart(2,"0"),"number"),node("h3",item.evidence.text));article.append(head);
+const dl=node("dl");for(const key of ["actor","modality","amount","deadline","condition","documents"]){dl.append(node("dt",t(key)),node("dd",key==="modality"?t(item[key]):(typeof item[key]==="string"?item[key]:item[key]?.text)||t("missing")));}article.append(dl);
+const details=node("details");details.append(node("summary",t("evidence")));quote(details,item.evidence);article.append(details);
+const link=node("a",t("show"));link.href="#original";link.onclick=e=>{e.preventDefault();highlight(item.evidence);};article.append(link);li.append(article);$("cards").append(li);
+}
+if(!data.items.length)$("cards").append(node("li",t("nothing"),"warning"));
+$("unresolved").append(node("h3",t("unresolved")));
+if(!data.unresolved.length)$("unresolved").append(node("p",t("allParsed")));else for(const span of data.unresolved)quote($("unresolved"),span);
+$("results").hidden=false;
+}
+$("build").onclick=async()=>{if(busy)return;if(!$("source").value.trim())return message(t("empty"));invalidate();const v=version;setBusy(true);message(t("busy"));try{const d=await request("/action-plan",{text:$("source").value,lang});if(v!==version)return;renderPlan(d);message(t("done"));}catch(e){if(v===version)message(e.message);}finally{setBusy(false);}};
+function example(swapped){invalidate();$("source").value=EXAMPLES[lang];$("rewrite").value=swapped?EXAMPLES[lang].replace("500","SWAP").replace("1000","500").replace("SWAP","1000"):"";message("");}
+$("example").onclick=()=>example(false);$("swap").onclick=()=>example(true);
+$("source").oninput=invalidate;$("rewrite").oninput=()=>{version++;$("relation-report").hidden=true;};
+$("language").onchange=()=>{lang=$("language").value;localize();invalidate();};
+$("file").onchange=async()=>{
+const file=$("file").files[0];if(!file)return;if(file.size>10*1024*1024){message(t("largeFile"));$("file").value="";return;}
+invalidate();const v=version;setBusy(true);message(t("busy"));
+try{const content=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=()=>reject(new Error("File read failed"));r.readAsDataURL(file);});const d=await request("/ingest",{filename:file.name,content_b64:content,ocr:"auto"});if(v!==version)return;$("source").value=d.text;$("rewrite").value="";message(t(d.ocr_applied?"ocr":"fileLoaded"));}catch(e){if(v===version)message(e.message);}finally{setBusy(false);$("file").value="";}
+};
+$("compare").onclick=async()=>{
+if(busy)return;if(!$("source").value.trim())return message(t("empty"));if(!$("rewrite").value.trim())return message(t("emptyRewrite"));
+const v=version;setBusy(true);message(t("busy"));$("relation-report").hidden=true;
+try{const d=await request("/relations",{source:$("source").value,output:$("rewrite").value,lang});if(v!==version)return;const root=$("relation-report");root.replaceChildren(node("h3",t("reportTitle")));if(!d.available){root.append(node("p",t("unavailable"),"warning"));}else{
+root.append(node("p",t("count",{n:d.compared,issues:d.issues.length}),"warning"));
+if(d.same_fact_inventory)root.append(node("p",t("sameFacts")));
+if(!d.issues.length)root.append(node("p",t("noIssues")));
+for(const issue of d.issues){const box=node("section",undefined,"action");box.append(node("h3",t("changed")+": "+issue.actor),node("p",issue.fields.map(k=>t(k)).join(" · ")));quote(box,issue.source,t("before"));quote(box,issue.output,t("after"));root.append(box);}
+const left=[...d.unmatched_source,...d.unresolved_source],right=[...d.unmatched_output,...d.unresolved_output];if(left.length||right.length){const details=node("details");details.open=true;details.append(node("summary",t("unmatched")),node("p",t("unmatchedHint")));for(const span of left)quote(details,span,t("before"));for(const span of right)quote(details,span,t("after"));root.append(details);}
+}root.hidden=false;message(t("reportDone"));}catch(e){if(v===version)message(e.message);}finally{setBusy(false);}
+};
+$("save").onclick=()=>{
+if(!plan)return;const doc=document.implementation.createHTMLDocument(t("title"));doc.documentElement.lang=lang;
+const charset=doc.createElement("meta");charset.setAttribute("charset","utf-8");doc.head.prepend(charset);const viewport=doc.createElement("meta");viewport.name="viewport";viewport.content="width=device-width,initial-scale=1";doc.head.append(viewport);
+doc.head.append(document.querySelector("style").cloneNode(true));const main=doc.createElement("main");main.append(node("h1",t("title")));const result=$("results").cloneNode(true);result.querySelectorAll(".no-print").forEach(el=>el.remove());result.querySelectorAll("details").forEach(el=>el.open=true);result.querySelector("#original").textContent=plan.source;main.append(result);doc.body.append(main);
+const blob=new Blob(["<!doctype html>\n"+doc.documentElement.outerHTML],{type:"text/html;charset=utf-8"});if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(blob);const a=$("download-link");a.href=exportUrl;a.hidden=false;a.click();message(t("exportReady"));
+};
+localize();
+</script>
+</body>
+</html>

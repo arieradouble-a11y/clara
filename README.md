@@ -146,7 +146,23 @@ For a richer application there is a **Next.js app** in [`web-next/`](web-next/)
 (App Router + TypeScript) that talks to the FastAPI backend through a proxy
 route — see its README to run it.
 
-### As an HTTP API
+### Action plans and relation checks
+
+Open **Action plan** (`/plan`) to turn a notice into source-linked cards: who
+acts, amounts, deadlines, conditions and material to submit. The first RU/EN
+release works offline, preserves the original wording, keeps unrecognized
+passages visible, and exports a standalone HTML reading copy. Compare a rewrite
+to catch facts reassigned to the wrong actor, such as swapped payment amounts.
+This is a draft reading aid with explicit coverage, not a complete semantic
+check. See [scope, examples and API](docs/action-plan.md).
+
+```bash
+clara plan --file notice.txt --lang ru
+# POST /action-plan {"text": "...", "lang": "ru"}
+# POST /relations   {"source": "...", "output": "...", "lang": "ru"}
+```
+
+### HTTP API setup
 
 ```bash
 pip install -e ".[api]"

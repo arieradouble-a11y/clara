@@ -29,6 +29,7 @@ def faithfulness_dict(fr: FaithfulnessReport) -> dict:
         "dropped_identifiers": fr.dropped_identifiers,
         "invented_identifiers": fr.invented_identifiers,
         "warnings": fr.warnings,
+        "relations": fr.relations,
     }
 
 

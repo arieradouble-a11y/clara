@@ -15,6 +15,7 @@ import json
 import os
 import sys
 
+from .actions import action_plan
 from .auth import AuthStore
 from .easyread import easy_read
 from .export import document_html
@@ -50,6 +51,11 @@ def _read_input(args) -> str:
 
 def _fmt(v) -> str:
     return "n/a" if v is None else str(v)
+
+
+def cmd_plan(args) -> int:
+    print(json.dumps(action_plan(_read_input(args), args.lang), ensure_ascii=False, indent=2))
+    return 0
 
 
 def cmd_simplify(args) -> int:
@@ -309,6 +315,11 @@ def main(argv=None) -> int:
     e.add_argument("--json", action="store_true", help="Machine-readable output")
     e.set_defaults(func=cmd_easyread)
 
+    plan = sub.add_parser("plan", help="Source-linked action plan (offline RU/EN, JSON)")
+    _add_io_args(plan)
+    plan.add_argument("--lang", default="en", choices=["en", "ru"])
+    plan.set_defaults(func=cmd_plan)
+
     sc = sub.add_parser("score", help="Show readability metrics only")
     _add_io_args(sc)
     sc.add_argument("--lang", default="en", help="Language pack (en, ru)")
@@ -352,7 +363,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except RuntimeError as e:
+    except (RuntimeError, ValueError) as e:
         # Missing optional dependency (pypdf / python-docx / [ocr]) or a bad
         # document — report it cleanly instead of dumping a traceback.
         print(f"error: {e}", file=sys.stderr)

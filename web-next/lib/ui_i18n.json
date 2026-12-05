@@ -131,7 +131,8 @@
     "doc_view_hint": "A navigable article with headings and a table of contents. The words are unchanged.",
     "sr_doc_ready": "Document view. {n} headings.",
     "sr_lines_view": "Easy Read view.",
-    "code_label": "Code"
+    "code_label": "Code",
+    "tab_plan": "Action plan"
   },
   "ru": {
     "subtitle_html": "Превращает сложный текст в <strong>проверенный</strong> простой язык. Числа, даты и отрицания сверяются, чтобы ничего не потерялось и не перевернулось.",
@@ -264,7 +265,8 @@
     "doc_view_hint": "Статья с заголовками и оглавлением, по которой можно перемещаться. Текст не изменён.",
     "sr_doc_ready": "Вид документа. Заголовков: {n}.",
     "sr_lines_view": "Вид «Ясный язык».",
-    "code_label": "Код"
+    "code_label": "Код",
+    "tab_plan": "План действий"
   },
   "es": {
     "subtitle_html": "Convierte texto complejo en lenguaje claro <strong>verificado</strong>. Se comprueban números, fechas y negaciones para que nada se pierda ni se invierta en silencio.",
@@ -397,7 +399,8 @@
     "doc_view_hint": "Un artículo navegable con encabezados e índice. El texto no cambia.",
     "sr_doc_ready": "Vista de documento. {n} encabezados.",
     "sr_lines_view": "Vista de lectura fácil.",
-    "code_label": "Código"
+    "code_label": "Código",
+    "tab_plan": "Plan de acción"
   },
   "de": {
     "subtitle_html": "Verwandelt komplexen Text in <strong>geprüfte</strong> einfache Sprache. Zahlen, Daten und Verneinungen werden geprüft, damit nichts still verloren geht oder umgedreht wird.",
@@ -530,7 +533,8 @@
     "doc_view_hint": "Ein navigierbarer Artikel mit Überschriften und Inhaltsverzeichnis. Der Wortlaut bleibt unverändert.",
     "sr_doc_ready": "Dokumentansicht. {n} Überschriften.",
     "sr_lines_view": "Easy-Read-Ansicht.",
-    "code_label": "Code"
+    "code_label": "Code",
+    "tab_plan": "Handlungsplan"
   },
   "fr": {
     "subtitle_html": "Transforme un texte complexe en langage clair <strong>vérifié</strong>. Les nombres, les dates et les négations sont contrôlés pour que rien ne soit perdu ni inversé en silence.",
@@ -663,6 +667,7 @@
     "doc_view_hint": "Un article navigable avec des titres et un sommaire. Le texte n'est pas modifié.",
     "sr_doc_ready": "Vue document. {n} titres.",
     "sr_lines_view": "Vue lecture facile.",
-    "code_label": "Code"
+    "code_label": "Code",
+    "tab_plan": "Plan d’action"
   }
 }

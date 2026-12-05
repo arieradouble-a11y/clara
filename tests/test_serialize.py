@@ -14,7 +14,7 @@ def test_result_dict_shape():
     assert set(d["faithfulness"]) == {
         "ok", "dropped_quantities", "invented_quantities",
         "dropped_dates", "invented_dates",
-        "dropped_identifiers", "invented_identifiers", "warnings",
+        "dropped_identifiers", "invented_identifiers", "warnings", "relations",
     }
     assert d["faithfulness"]["ok"] is True
 

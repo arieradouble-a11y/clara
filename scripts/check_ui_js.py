@@ -13,14 +13,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-HTML = Path(__file__).resolve().parent.parent / "web" / "index.html"
+WEB = Path(__file__).resolve().parent.parent / "web"
 
 
-def main() -> int:
-    text = HTML.read_text(encoding="utf-8")
+def check_html(html: Path) -> int:
+    text = html.read_text(encoding="utf-8")
     scripts = re.findall(r"<script>(.*?)</script>", text, re.DOTALL)
     if not scripts:
-        print("No inline <script> found in web/index.html", file=sys.stderr)
+        print(f"No inline <script> found in {html.name}", file=sys.stderr)
         return 1
     ok = True
     for i, body in enumerate(scripts):
@@ -38,8 +38,12 @@ def main() -> int:
             ok = False
             print(f"Syntax error in inline script #{i + 1}:\n{r.stderr}", file=sys.stderr)
     if ok:
-        print("web/index.html inline script: syntax OK")
+        print(f"web/{html.name} inline script: syntax OK")
     return 0 if ok else 1
+
+
+def main() -> int:
+    return max(check_html(WEB / name) for name in ("index.html", "plan.html"))
 
 
 if __name__ == "__main__":
