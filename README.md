@@ -152,6 +152,44 @@ clara guard --source-file notice.txt --output-file draft.txt --lang ru --strict 
 py scripts/eval_benchmark.py       # 65-case offline RU/EN/DE/ES benchmark
 ```
 
+### Local PII & requisite redaction (`redact` / `private_simplify`)
+
+Keep personal data and financial requisites off cloud LLMs — and guarantee the
+model cannot corrupt a digit in an INN, phone, IBAN, card, or account number:
+
+```python
+from clara import private_simplify, redact, restore
+
+# 1. Standalone offline redaction (Luhn-checked cards, mod-97 IBAN, RU INN/KPP/BIK/OGRN/SNILS/passport/account, SSN, phone, email):
+red = redact("Оплатите 1 500 ₽ по ИНН 7707083893. Контакт: +7 (495) 123-45-67.")
+# red.text -> "Оплатите 1 500 ₽ по ИНН [INN_1]. Контакт: [PHONE_1]."
+
+# 2. End-to-end: redact locally -> LLM -> restore -> deterministic guard (even retries never leak raw PII):
+safe = private_simplify(source_text, level="plain", lang="ru", max_retries=1)
+```
+
+```bash
+clara redact --file notice.txt --json    # vault omitted by default
+# POST /redact {"text": "..."}           # offline, zero LLM
+```
+
+### MCP server (`clara mcp`)
+
+Expose Clara's offline deterministic tools (`clara_guard`, `clara_redact`,
+`clara_action_plan`, `clara_to_document`) to Claude Desktop, Cursor, Windsurf,
+or any MCP client over stdio — zero extra dependencies:
+
+```json
+{
+  "mcpServers": {
+    "clara": {
+      "command": "clara",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
 ### Reference UI (web)
 
 A zero-dependency reviewer — no Node toolchain, no build step, no API key:
@@ -365,7 +403,11 @@ ctrl.setMode("document");  // heading-navigable <article> + TOC, zero words chan
 ```
 
 See [`packages/clara-a11y/README.md`](packages/clara-a11y/README.md) to build and
-run its test suite (`npm test`).
+run its test suite (`npm test`), [`packages/clara-a11y-react/`](packages/clara-a11y-react/)
+for the React hook (`useAccessibleDelivery`) and `<AccessibleAnswer />`
+component, and [`docs/demo/index.html`](docs/demo/index.html) for a zero-backend
+interactive side-by-side demo (open directly in any browser or serve on GitHub
+Pages).
 
 ### Accessibility profile
 
