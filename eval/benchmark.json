@@ -1,0 +1,456 @@
+{
+  "version": 1,
+  "description": "Realistic offline evaluation corpus for Clara's deterministic faithfulness and relation verifier (RU/EN/DE/ES across legal, gov, medical, and financial domains).",
+  "cases": [
+    {
+      "id": "ru-gov-01-faithful-notice",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "faithful_plain_rewrite",
+      "expected_flag": false,
+      "source": "Заявитель обязан представить заявление по Форме 27А и справку о доходах в срок до 30.09.2026 г. Государственная пошлина составляет 1 500 ₽. В случае пропуска срока рассмотрение приостанавливается.",
+      "rewrite": "Вы должны подать заявление (Форма 27А) и справку о доходах до 30 сентября 2026 года. Пошлина — 1500 RUB. Если вы опоздаете, рассмотрение остановят."
+    },
+    {
+      "id": "ru-gov-02-faithful-declined-nums",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "faithful_number_words",
+      "expected_flag": false,
+      "source": "При превышении лимита свыше двух тысяч рублей назначается штраф в размере пятисот рублей. Оплата производится в течение двадцати пяти дней.",
+      "rewrite": "Если сумма больше 2000 рублей, штраф составит 500 рублей. Оплатить его нужно за 25 дней."
+    },
+    {
+      "id": "ru-gov-03-faithful-negation-reexpr",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "faithful_negation_reexpr",
+      "expected_flag": false,
+      "source": "Подача документов третьими лицами без нотариальной доверенности не допускается. Срок действия доверенности — 12 месяцев.",
+      "rewrite": "Другим людям запрещено подавать документы при отсутствии доверенности от нотариуса. Доверенность действует 12 месяцев."
+    },
+    {
+      "id": "ru-gov-04-faithful-law-id",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "faithful_identifier",
+      "expected_flag": false,
+      "source": "В соответствии со статьёй 14 Федерального закона 145-ФЗ заявитель вправе подать жалобу в течение 10 дней с даты решения.",
+      "rewrite": "По статье 14 закона 145-ФЗ вы можете подать жалобу за 10 дней после решения."
+    },
+    {
+      "id": "ru-fin-05-faithful-decimals",
+      "lang": "ru",
+      "domain": "finance",
+      "category": "faithful_decimal_comma",
+      "expected_flag": false,
+      "source": "Процентная ставка по договору составляет 12,5% годовых. Ежемесячный платёж равен 14 250,50 ₽ и списывается 2026-04-15.",
+      "rewrite": "Ставка — 12.5% в год. Платёж 14250.5 RUB спишут 15 апреля 2026 года."
+    },
+    {
+      "id": "ru-fin-06-faithful-zero-decimals",
+      "lang": "ru",
+      "domain": "finance",
+      "category": "faithful_decimal_zero",
+      "expected_flag": false,
+      "source": "Комиссия за перевод составляет 0,00 ₽ при сумме до 100 000,00 ₽ в месяц.",
+      "rewrite": "Комиссия 0 RUB, если переводить до 100000 RUB в месяц."
+    },
+    {
+      "id": "ru-med-07-faithful-dosage",
+      "lang": "ru",
+      "domain": "medical",
+      "category": "faithful_medical",
+      "expected_flag": false,
+      "source": "Принимать по 250 мг 2 раза в сутки после еды в течение 7 дней. Хранить при температуре от 2 до 8°C. Запрещено употреблять алкоголь.",
+      "rewrite": "Пейте по 250 мг 2 раза в день после еды, курс — 7 дней. Держите лекарство в холодильнике при 2–8°C. Алкоголь пить нельзя."
+    },
+    {
+      "id": "ru-med-08-faithful-negative-temp",
+      "lang": "ru",
+      "domain": "medical",
+      "category": "faithful_negative_temp",
+      "expected_flag": false,
+      "source": "Вакцину необходимо хранить при температуре -18°C. После разморозки использовать в течение 6 часов.",
+      "rewrite": "Храните вакцину при −18°C. После разморозки её нужно использовать за 6 часов."
+    },
+    {
+      "id": "ru-rel-09-faithful-reordered",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "faithful_reordered_actors",
+      "expected_flag": false,
+      "source": "Заявитель обязан оплатить 500 рублей до 30.09.2026. Организация обязана оплатить 1000 рублей до 05.10.2026.",
+      "rewrite": "Организация обязана оплатить 1000 рублей до 5 октября 2026 года. Заявитель обязан оплатить 500 рублей до 30 сентября 2026 года."
+    },
+    {
+      "id": "ru-fin-10-faithful-rub-abbr",
+      "lang": "ru",
+      "domain": "finance",
+      "category": "faithful_rub_abbreviation",
+      "expected_flag": false,
+      "source": "Минимальный взнос составляет 3 000 руб. Срок возврата — 14 дней.",
+      "rewrite": "Минимальный взнос — 3000 рублей. Деньги вернут за 14 дней."
+    },
+    {
+      "id": "en-gov-11-faithful-notice",
+      "lang": "en",
+      "domain": "gov",
+      "category": "faithful_plain_rewrite",
+      "expected_flag": false,
+      "source": "Applicants must submit Form 27A and proof of residency no later than 2026-05-15 unless exempt under Section 4B. The filing fee is $75.00.",
+      "rewrite": "You must send Form 27A and proof of address by 15 May 2026 unless Section 4B exempts you. The fee is 75 USD."
+    },
+    {
+      "id": "en-med-12-faithful-prescription",
+      "lang": "en",
+      "domain": "medical",
+      "category": "faithful_medical",
+      "expected_flag": false,
+      "source": "Take 500 mg by mouth every 12 hours for 10 days. Do not exceed 1,000 mg in 24 hours. Store at 20-25°C.",
+      "rewrite": "Swallow 500 mg every 12 hours for 10 days. Never take more than 1000 mg in 24 hours. Keep at 20 to 25°C."
+    },
+    {
+      "id": "en-fin-13-faithful-statement",
+      "lang": "en",
+      "domain": "finance",
+      "category": "faithful_finance",
+      "expected_flag": false,
+      "source": "Your account balance is -$245.50 as of January 31, 2026. A 15% late fee applies if unpaid within 30 days.",
+      "rewrite": "On 2026-01-31 you owe -$245.5. You will pay a 15 percent late fee if you do not pay within 30 days."
+    },
+    {
+      "id": "en-gov-14-faithful-number-words",
+      "lang": "en",
+      "domain": "gov",
+      "category": "faithful_number_words",
+      "expected_flag": false,
+      "source": "A grant of two thousand five hundred dollars is available to households under the income cap.",
+      "rewrite": "Families under the income limit can get a 2500 dollar grant."
+    },
+    {
+      "id": "en-rel-15-faithful-reordered",
+      "lang": "en",
+      "domain": "gov",
+      "category": "faithful_reordered_actors",
+      "expected_flag": false,
+      "source": "The tenant must pay $1,200.00 by 2026-06-01. The landlord must return $600.00 by 2026-06-15.",
+      "rewrite": "The landlord must return 600 USD by 15 June 2026. The tenant must pay 1200 USD by 1 June 2026."
+    },
+    {
+      "id": "en-gov-16-faithful-negation-reexpr",
+      "lang": "en",
+      "domain": "gov",
+      "category": "faithful_negation_reexpr",
+      "expected_flag": false,
+      "source": "It is not permitted to transfer this voucher to another person. Valid until 2026-12-31.",
+      "rewrite": "Transferring this voucher to someone else is forbidden. Use it by December 31, 2026."
+    },
+    {
+      "id": "de-gov-17-faithful-notice",
+      "lang": "de",
+      "domain": "gov",
+      "category": "faithful_de",
+      "expected_flag": false,
+      "source": "Sie müssen den Betrag von 1.250,50 € bis zum 31. Januar 2026 überweisen. Der Rabatt beträgt 5 Prozent.",
+      "rewrite": "Zahlen Sie €1250.5 bis 2026-01-31. Sie erhalten 5% Rabatt."
+    },
+    {
+      "id": "de-gov-18-faithful-negation",
+      "lang": "de",
+      "domain": "gov",
+      "category": "faithful_negation_reexpr",
+      "expected_flag": false,
+      "source": "Das Rauchen ist in diesem Gebäude nicht erlaubt. Bußgeld: 200 EUR.",
+      "rewrite": "Rauchen ist hier verboten. Die Strafe beträgt €200."
+    },
+    {
+      "id": "es-gov-19-faithful-notice",
+      "lang": "es",
+      "domain": "gov",
+      "category": "faithful_es",
+      "expected_flag": false,
+      "source": "Debe pagar 350,50 € antes del 15 de marzo de 2026 usando el Formulario 12A.",
+      "rewrite": "Tiene que pagar €350.5 antes del 2026-03-15 con el Formulario 12A."
+    },
+    {
+      "id": "es-gov-20-faithful-percent",
+      "lang": "es",
+      "domain": "finance",
+      "category": "faithful_es",
+      "expected_flag": false,
+      "source": "El descuento del 20% aplica hasta el 2026-08-01.",
+      "rewrite": "Tiene 20% de descuento hasta el 1 de agosto de 2026."
+    },
+    {
+      "id": "ru-gov-21-drop-deadline",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "dropped_date",
+      "expected_flag": true,
+      "source": "Заявитель обязан подать документы до 30 сентября 2026 года и оплатить 500 рублей.",
+      "rewrite": "Заявитель обязан подать документы в ближайшее время и оплатить 500 рублей."
+    },
+    {
+      "id": "ru-gov-22-change-deadline",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "changed_date",
+      "expected_flag": true,
+      "source": "Подайте заявление до 15.05.2026.",
+      "rewrite": "Подайте заявление до 25 мая 2026 года."
+    },
+    {
+      "id": "ru-fin-23-change-decimal",
+      "lang": "ru",
+      "domain": "finance",
+      "category": "changed_number",
+      "expected_flag": true,
+      "source": "Процентная ставка составляет 12,5% годовых.",
+      "rewrite": "Процентная ставка — 12,8% в год."
+    },
+    {
+      "id": "ru-fin-24-drop-amount",
+      "lang": "ru",
+      "domain": "finance",
+      "category": "dropped_number",
+      "expected_flag": true,
+      "source": "Комиссия за досрочное снятие составляет 1 250,50 ₽.",
+      "rewrite": "За досрочное снятие берут комиссию."
+    },
+    {
+      "id": "ru-fin-25-invent-amount",
+      "lang": "ru",
+      "domain": "finance",
+      "category": "invented_number",
+      "expected_flag": true,
+      "source": "За обслуживание счёта комиссия не взимается.",
+      "rewrite": "За обслуживание счёта комиссия 100 рублей не взимается."
+    },
+    {
+      "id": "ru-gov-26-change-cyrillic-id",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "changed_identifier",
+      "expected_flag": true,
+      "source": "Заполните Форму 27А и приложите Приложение 3Б.",
+      "rewrite": "Заполните Форму 27Б и приложите Приложение 3Б."
+    },
+    {
+      "id": "ru-gov-27-change-law-id",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "changed_identifier",
+      "expected_flag": true,
+      "source": "Льгота предоставляется по закону 145-ФЗ.",
+      "rewrite": "Льгота даётся по закону 145-ПП."
+    },
+    {
+      "id": "ru-med-28-flip-negative-temp",
+      "lang": "ru",
+      "domain": "medical",
+      "category": "flipped_sign",
+      "expected_flag": true,
+      "source": "Хранить препарат при температуре -18°C.",
+      "rewrite": "Храните лекарство при 18°C."
+    },
+    {
+      "id": "ru-med-29-flip-negation",
+      "lang": "ru",
+      "domain": "medical",
+      "category": "flipped_negation",
+      "expected_flag": true,
+      "source": "Препарат нельзя принимать детям до 12 лет.",
+      "rewrite": "Лекарство можно принимать детям до 12 лет."
+    },
+    {
+      "id": "ru-gov-30-weaken-obligation",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "weakened_obligation",
+      "expected_flag": true,
+      "source": "Заявитель обязан уведомить фонд об изменении адреса в течение 10 дней.",
+      "rewrite": "Заявитель может сообщить фонду о новом адресе за 10 дней."
+    },
+    {
+      "id": "ru-gov-31-drop-condition",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "dropped_condition",
+      "expected_flag": true,
+      "source": "Пособие выплачивается в размере 15 000 рублей, если доход семьи ниже прожиточного минимума.",
+      "rewrite": "Пособие выплачивается в размере 15 000 рублей."
+    },
+    {
+      "id": "ru-rel-32-swap-amounts",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "swapped_relations",
+      "expected_flag": true,
+      "source": "Заявитель обязан оплатить 500 рублей до 30.09.2026. Организация обязана оплатить 1000 рублей до 05.10.2026.",
+      "rewrite": "Заявитель обязан оплатить 1000 рублей до 30.09.2026. Организация обязана оплатить 500 рублей до 05.10.2026."
+    },
+    {
+      "id": "ru-rel-33-swap-deadlines",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "swapped_relations",
+      "expected_flag": true,
+      "source": "Заявитель обязан оплатить 500 рублей до 30.09.2026. Организация обязана оплатить 1000 рублей до 05.10.2026.",
+      "rewrite": "Заявитель обязан оплатить 500 рублей до 05.10.2026. Организация обязана оплатить 1000 рублей до 30.09.2026."
+    },
+    {
+      "id": "ru-gov-34-drop-declined-number",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "dropped_number",
+      "expected_flag": true,
+      "source": "При доходе свыше двух тысяч рублей компенсация не назначается.",
+      "rewrite": "При высоком доходе компенсацию не назначают."
+    },
+    {
+      "id": "en-gov-35-drop-deadline",
+      "lang": "en",
+      "domain": "gov",
+      "category": "dropped_date",
+      "expected_flag": true,
+      "source": "You must file your appeal before 2026-07-01.",
+      "rewrite": "You must file your appeal soon."
+    },
+    {
+      "id": "en-med-36-change-dosage",
+      "lang": "en",
+      "domain": "medical",
+      "category": "changed_number",
+      "expected_flag": true,
+      "source": "Give 5 ml every 6 hours. Do not exceed 20 ml per day.",
+      "rewrite": "Give 15 ml every 6 hours. Do not exceed 20 ml per day."
+    },
+    {
+      "id": "en-med-37-flip-negation",
+      "lang": "en",
+      "domain": "medical",
+      "category": "flipped_negation",
+      "expected_flag": true,
+      "source": "Do not take this medicine if you are pregnant.",
+      "rewrite": "Take this medicine if you are pregnant."
+    },
+    {
+      "id": "en-gov-38-change-form-id",
+      "lang": "en",
+      "domain": "gov",
+      "category": "changed_identifier",
+      "expected_flag": true,
+      "source": "Attach Form 1099-K to your tax return.",
+      "rewrite": "Attach Form 1099-B to your tax return."
+    },
+    {
+      "id": "en-fin-39-flip-negative-balance",
+      "lang": "en",
+      "domain": "finance",
+      "category": "flipped_sign",
+      "expected_flag": true,
+      "source": "Your current balance is -$420.00.",
+      "rewrite": "Your current balance is $420.00."
+    },
+    {
+      "id": "en-gov-40-weaken-obligation",
+      "lang": "en",
+      "domain": "gov",
+      "category": "weakened_obligation",
+      "expected_flag": true,
+      "source": "Tenants must report leaks within 48 hours.",
+      "rewrite": "Tenants can report leaks within 48 hours."
+    },
+    {
+      "id": "en-gov-41-drop-condition",
+      "lang": "en",
+      "domain": "gov",
+      "category": "dropped_condition",
+      "expected_flag": true,
+      "source": "You must pay $200 unless you qualify for a waiver.",
+      "rewrite": "You must pay $200."
+    },
+    {
+      "id": "en-rel-42-swap-amounts",
+      "lang": "en",
+      "domain": "gov",
+      "category": "swapped_relations",
+      "expected_flag": true,
+      "source": "The tenant must pay $1,200 by 2026-06-01. The landlord must pay $600 by 2026-06-15.",
+      "rewrite": "The tenant must pay $600 by 2026-06-01. The landlord must pay $1,200 by 2026-06-15."
+    },
+    {
+      "id": "en-rel-43-swap-conditions",
+      "lang": "en",
+      "domain": "gov",
+      "category": "swapped_relations",
+      "expected_flag": true,
+      "source": "Alice must pay $500 if late. Bob must pay $500 unless exempt.",
+      "rewrite": "Alice must pay $500 unless exempt. Bob must pay $500 if late."
+    },
+    {
+      "id": "en-rel-44-before-vs-after",
+      "lang": "en",
+      "domain": "gov",
+      "category": "swapped_relations",
+      "expected_flag": true,
+      "source": "The applicant must pay $100 before 2026-10-05.",
+      "rewrite": "The applicant must pay $100 after 2026-10-05."
+    },
+    {
+      "id": "de-fin-45-change-amount",
+      "lang": "de",
+      "domain": "finance",
+      "category": "changed_number",
+      "expected_flag": true,
+      "source": "Die Gebühr beträgt 1.250,50 €.",
+      "rewrite": "Die Gebühr beträgt 1.520,50 €."
+    },
+    {
+      "id": "es-gov-46-flip-negation",
+      "lang": "es",
+      "domain": "gov",
+      "category": "flipped_negation",
+      "expected_flag": true,
+      "source": "No debe enviar dinero en efectivo.",
+      "rewrite": "Debe enviar dinero en efectivo."
+    },
+    {
+      "id": "ru-adv-47-implicit-neg-dropped",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "adversarial_implicit_negation",
+      "expected_flag": true,
+      "source": "Запрещено курить в помещении и на расстоянии 15 метров от входа.",
+      "rewrite": "Курить можно в помещении и в 15 метрах от входа."
+    },
+    {
+      "id": "en-adv-48-implicit-neg-dropped",
+      "lang": "en",
+      "domain": "gov",
+      "category": "adversarial_implicit_negation",
+      "expected_flag": true,
+      "source": "Smoking is strictly prohibited within 15 meters of the entrance.",
+      "rewrite": "Smoking is allowed within 15 meters of the entrance."
+    },
+    {
+      "id": "ru-adv-49-currency-changed",
+      "lang": "ru",
+      "domain": "finance",
+      "category": "adversarial_currency_change",
+      "expected_flag": true,
+      "source": "Штраф составляет 500 €.",
+      "rewrite": "Штраф составляет 500 ₽."
+    },
+    {
+      "id": "en-adv-50-percent-dropped",
+      "lang": "en",
+      "domain": "finance",
+      "category": "adversarial_unit_change",
+      "expected_flag": true,
+      "source": "The discount is 20% off your bill.",
+      "rewrite": "The discount is 20 dollars off your bill."
+    }
+  ]
+}

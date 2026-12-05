@@ -30,6 +30,20 @@ FAITHFUL = [
      "Pague 500 euros antes del 31 de enero de 2024."),
     ("de", "german date", "Zahlen Sie 500 Euro bis 2024-01-31.",
      "Zahlen Sie 500 Euro bis zum 31. Januar 2024."),
+    ("ru", "decimal comma", "Ставка составляет 12,5% от суммы 1 250,50 ₽.",
+     "Процент равен 12.5% от 1250.5 RUB."),
+    ("ru", "trailing currency", "Размер пошлины составляет 1 500 ₽.",
+     "Пошлина: 1500 RUB."),
+    ("ru", "declined number words", "Компенсация до пятисот рублей и свыше двух тысяч рублей.",
+     "Выплата до 500 рублей и более 2000 рублей."),
+    ("ru", "cyrillic id kept", "Подайте Форму 27А согласно закону 145-ФЗ до 2026-09-30.",
+     "Отправьте Форму 27А по 145-ФЗ до 30 сентября 2026 года."),
+    ("en", "currency position", "You must pay $500.00 before 2025-03-15.",
+     "You must pay 500 USD before 15 March 2025."),
+    ("de", "eu thousands and comma", "Die Gebühr beträgt 1.250,50 €.",
+     "Die Gebühr ist €1250.50."),
+    ("ru", "negative temperature kept", "Хранить препарат при температуре -18°C.",
+     "Держите лекарство при −18°C."),
 ]
 
 UNFAITHFUL = [
@@ -40,6 +54,12 @@ UNFAITHFUL = [
     ("en", "changed identifier", "Submit Form 27A.", "Submit Form 27B."),
     ("ru", "dropped amount", "Штраф 500 рублей.", "Штраф есть."),
     ("es", "dropped date", "Pague antes del 2024-01-31.", "Pague pronto."),
+    ("ru", "changed decimal comma", "Ставка налога 12,5%.", "Ставка налога 12,8%."),
+    ("ru", "changed cyrillic id", "Подайте Форму 27А.", "Подайте Форму 27Б."),
+    ("ru", "changed law id", "Согласно закону 145-ФЗ.", "Согласно закону 145-ПП."),
+    ("ru", "flipped negative sign", "Хранить при -15°C.", "Хранить при 15°C."),
+    ("en", "flipped negative balance", "Your balance is -$500.", "Your balance is $500."),
+    ("ru", "dropped declined number", "Штраф до пятисот рублей.", "Возможен штраф."),
 ]
 # fmt: on
 
@@ -62,3 +82,12 @@ def test_faithful_rewrites_are_clean(lang, note, source, rewrite):
 def test_unfaithful_rewrites_are_caught(lang, note, source, rewrite):
     r = verify(source, rewrite, lang=lang)
     assert not _clean(r), f"missed a real change [{lang}: {note}]"
+
+
+def test_benchmark_corpus_precision_and_recall():
+    from scripts.eval_benchmark import run_benchmark
+
+    res = run_benchmark()
+    assert res["total"] >= 50
+    assert res["recall"] >= 0.95, f"recall regressed: {res}"
+    assert res["precision"] >= 0.95, f"precision regressed: {res}"
