@@ -12,13 +12,87 @@ Parsers are optional dependencies (`[ingest]` extra) and degrade honestly:
 from __future__ import annotations
 
 import io
+import ipaddress
 import re
+import socket
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.request import Request, urlopen
+from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .structure import HEADING, LIST_ITEM, PARAGRAPH, Block, blocks_to_text
+
+MAX_INGEST_BYTES = 10 * 1024 * 1024  # 10 MB cap for URL downloads and uploaded files
+
+
+def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return _is_public_ip(ip.ipv4_mapped)
+    return ip.is_global
+
+
+def validate_url(url: str) -> str:
+    """Validate that a URL uses http(s) and resolves only to public IP addresses.
+
+    Blocks file:// local reads, embedded credentials, and SSRF targets
+    (loopback, private RFC1918/ULA ranges, link-local / cloud metadata).
+    """
+    parsed = urlparse((url or "").strip())
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"Unsupported URL scheme '{parsed.scheme or 'none'}': only http and https are allowed.")
+    if not parsed.hostname:
+        raise ValueError("URL must include a hostname.")
+    if parsed.username or parsed.password:
+        raise ValueError("URL must not contain embedded credentials.")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        raise ValueError(f"Could not resolve host '{parsed.hostname}': {e}") from e
+    if not infos:
+        raise ValueError(f"Could not resolve host '{parsed.hostname}'.")
+    for _family, _type, _proto, _canon, sockaddr in infos:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if not _is_public_ip(ip):
+            raise ValueError(f"URL resolves to a non-public address ({ip}), which is blocked.")
+    return parsed.geturl()
+
+
+class _SafeRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch_url_bytes(
+    url: str,
+    *,
+    timeout: float = 20.0,
+    max_bytes: int = MAX_INGEST_BYTES,
+    user_agent: str = "clara-ingest/0.1",
+) -> tuple[bytes, str, str]:
+    """Fetch a public http(s) URL with SSRF validation on every hop and a hard size cap.
+
+    Returns (raw_bytes, charset, content_type).
+    """
+    safe_url = validate_url(url)
+    opener = build_opener(_SafeRedirectHandler)
+    req = Request(safe_url, headers={"User-Agent": user_agent})  # ASCII-only header
+    with opener.open(req, timeout=timeout) as r:
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = r.read(65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"Response exceeds {max_bytes} bytes.")
+            chunks.append(chunk)
+        charset = r.headers.get_content_charset() or "utf-8"
+        ctype = r.headers.get_content_type() or "application/octet-stream"
+    return b"".join(chunks), charset, ctype
 
 
 @dataclass
@@ -188,11 +262,8 @@ def from_html(html: str, title: str | None = None) -> IngestResult:
     return IngestResult(text=text, title=title or found_title, kind="html", blocks=blocks)
 
 
-def from_url(url: str) -> IngestResult:
-    req = Request(url, headers={"User-Agent": "clara-ingest/0.1"})  # ASCII-only header
-    with urlopen(req, timeout=20) as r:
-        raw = r.read()
-        charset = r.headers.get_content_charset() or "utf-8"
+def from_url(url: str, *, max_bytes: int = MAX_INGEST_BYTES) -> IngestResult:
+    raw, charset, _ctype = fetch_url_bytes(url, max_bytes=max_bytes)
     res = from_html(raw.decode(charset, errors="replace"))
     res.kind = "url"
     return res
@@ -324,6 +395,8 @@ def from_docx(source) -> IngestResult:
 # --- Dispatch -----------------------------------------------------------------
 
 def ingest_bytes(filename: str, data: bytes, *, ocr: str = "auto") -> IngestResult:
+    if len(data) > MAX_INGEST_BYTES:
+        raise ValueError(f"File exceeds {MAX_INGEST_BYTES} bytes.")
     ext = Path(filename or "").suffix.lower()
     if ext == ".pdf":
         return from_pdf(bytes(data), ocr=ocr)

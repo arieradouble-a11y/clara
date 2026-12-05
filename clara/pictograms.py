@@ -27,6 +27,7 @@ import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 _CACHE_DIR = Path(os.environ.get("CLARA_CACHE", Path.home() / ".cache" / "clara"))
 _DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -102,14 +103,27 @@ class SymbolProvider(ABC):
     def image_url(self, symbol_id: int | str, size: int = 300) -> str:
         ...
 
+    def _validate_id(self, symbol_id: int | str) -> str | None:
+        """Return a safe canonical ID string or None if the ID is invalid."""
+        s = str(symbol_id).strip()
+        if not s or ".." in s or "/" in s or "\\" in s or "\x00" in s:
+            return None
+        return s
+
     def data_uri(self, symbol_id: int | str, size: int = 300, *, timeout: float = 10.0) -> str | None:
         """A data: URI for a symbol, so exported HTML/PDF works offline. Returns
         None (caller falls back to the URL) if the image can't be fetched."""
-        if not symbol_id:
+        if not symbol_id or not isinstance(size, int) or not (16 <= size <= 2000):
+            return None
+        safe_id = self._validate_id(symbol_id)
+        if not safe_id:
             return None
         ext = "svg" if self.mimetype.endswith("svg+xml") else "png"
-        path = _CACHE_DIR / "img" / self.name / f"{symbol_id}_{size}.{ext}"
-        data = _fetch_bytes(self.image_url(symbol_id, size), path, timeout)
+        base_dir = (_CACHE_DIR / "img" / self.name).resolve()
+        path = (base_dir / f"{safe_id}_{size}.{ext}").resolve()
+        if not path.is_relative_to(base_dir):
+            return None
+        data = _fetch_bytes(self.image_url(safe_id, size), path, timeout)
         if not data:
             return None
         return f"data:{self.mimetype};base64," + base64.b64encode(data).decode("ascii")
@@ -125,6 +139,12 @@ class ArasaacProvider(SymbolProvider):
 
     _API = "https://api.arasaac.org/v1/pictograms"
     _STATIC = "https://static.arasaac.org/pictograms"
+
+    _ID_RE = re.compile(r"^\d{1,12}$")
+
+    def _validate_id(self, symbol_id: int | str) -> str | None:
+        s = str(symbol_id).strip()
+        return s if self._ID_RE.fullmatch(s) else None
 
     def image_url(self, symbol_id, size: int = 300) -> str:
         return f"{self._STATIC}/{symbol_id}/{symbol_id}_{size}.png"
@@ -144,7 +164,7 @@ class ArasaacProvider(SymbolProvider):
         try:
             import httpx
 
-            r = httpx.get(f"{self._API}/{lang}/bestsearch/{keyword}", timeout=timeout)
+            r = httpx.get(f"{self._API}/{quote(lang, safe='')}/bestsearch/{quote(keyword, safe='')}", timeout=timeout)
             if r.status_code == 200:
                 definitive = True
                 data = r.json()
@@ -167,7 +187,7 @@ class ArasaacProvider(SymbolProvider):
         try:
             import httpx
 
-            r = httpx.get(f"{self._API}/{lang}/search/{keyword}", timeout=timeout)
+            r = httpx.get(f"{self._API}/{quote(lang, safe='')}/search/{quote(keyword, safe='')}", timeout=timeout)
             if r.status_code != 200:
                 return []
             data = r.json()
@@ -242,8 +262,16 @@ class MulberryProvider(SymbolProvider):
         # Prefer variant-free, then shorter, then alphabetical — a stable "cleanest".
         return (1 if cls._VARIANT.search(name) else 0, len(name), name)
 
+    _ID_RE = re.compile(r"^[A-Za-z0-9_,.' -]{1,120}$")
+
+    def _validate_id(self, symbol_id: int | str) -> str | None:
+        s = str(symbol_id).strip()
+        if not self._ID_RE.fullmatch(s) or ".." in s:
+            return None
+        return s
+
     def image_url(self, symbol_id, size: int = 300) -> str:
-        return f"{self._RAW}/{symbol_id}.svg"  # SVG scales; size is ignored
+        return f"{self._RAW}/{quote(str(symbol_id), safe='')}.svg"  # SVG scales; size is ignored
 
     def best(self, keyword: str, lang: str = "en") -> Symbol | None:
         self._index()

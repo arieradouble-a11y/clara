@@ -117,3 +117,60 @@ def test_from_pdf_skips_ocr_for_born_digital(monkeypatch):
     monkeypatch.setattr(ingest_mod, "_needs_ocr", lambda pages: False)
     r = from_pdf(_scan_pdf(), ocr="auto")
     assert r.ocr_applied is False
+
+
+# --- Security: SSRF, file://, size caps ---------------------------------------
+
+@pytest.mark.parametrize("bad_url", [
+    "file:///etc/passwd",
+    "file:///C:/Windows/win.ini",
+    "ftp://example.com/a.txt",
+    "http://user:pass@example.com/",
+    "http://127.0.0.1:8000/",
+    "http://localhost/admin",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://10.0.0.1/internal",
+    "http://[::1]/",
+    "http://[::ffff:127.0.0.1]/",
+])
+def test_validate_url_blocks_ssrf_and_non_http(bad_url):
+    with pytest.raises(ValueError):
+        ingest_mod.validate_url(bad_url)
+
+
+def test_ingest_bytes_enforces_size_limit():
+    oversized = b"x" * (ingest_mod.MAX_INGEST_BYTES + 1)
+    with pytest.raises(ValueError, match="exceeds"):
+        ingest_bytes("huge.txt", oversized)
+
+
+def test_fetch_url_bytes_blocks_oversized_response(monkeypatch):
+    class _FakeResp:
+        headers = type("H", (), {
+            "get_content_charset": lambda self: "utf-8",
+            "get_content_type": lambda self: "text/html",
+        })()
+
+        def __init__(self):
+            self._done = False
+
+        def read(self, n=-1):
+            if self._done:
+                return b""
+            self._done = True
+            return b"a" * 2048
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    class _FakeOpener:
+        def open(self, req, timeout=20):
+            return _FakeResp()
+
+    monkeypatch.setattr(ingest_mod, "validate_url", lambda u: u)
+    monkeypatch.setattr(ingest_mod, "build_opener", lambda *a, **k: _FakeOpener())
+    with pytest.raises(ValueError, match="exceeds"):
+        ingest_mod.fetch_url_bytes("https://example.com/big", max_bytes=1024)

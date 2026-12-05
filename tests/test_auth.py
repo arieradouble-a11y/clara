@@ -108,3 +108,28 @@ def test_bearer_parsing():
     assert bearer_token("bearer xyz") == "xyz"
     assert bearer_token("Basic foo") is None
     assert bearer_token(None) is None
+
+
+def test_api_key_guard(monkeypatch):
+    from clara.auth import check_api_key
+
+    monkeypatch.delenv("CLARA_API_KEY", raising=False)
+    assert check_api_key() is True  # off by default
+
+    monkeypatch.setenv("CLARA_API_KEY", "super-secret")
+    assert check_api_key() is False
+    assert check_api_key(authorization="Bearer wrong") is False
+    assert check_api_key(authorization="Bearer super-secret") is True
+    assert check_api_key(x_api_key="super-secret") is True
+
+
+def test_rate_limiter_enforces_rpm():
+    from clara.auth import RateLimiter
+
+    rl = RateLimiter(max_per_minute=2)
+    rl.check("1.2.3.4")
+    rl.check("1.2.3.4")
+    with pytest.raises(RateLimitedError):
+        rl.check("1.2.3.4")
+    # Another IP is unaffected
+    rl.check("5.6.7.8")

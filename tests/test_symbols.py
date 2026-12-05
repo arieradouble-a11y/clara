@@ -74,3 +74,30 @@ def test_mulberry_image_url_is_svg():
 def test_symbol_provider_is_abstract():
     with pytest.raises(TypeError):
         SymbolProvider()   # can't instantiate the interface directly
+
+
+@pytest.mark.parametrize("bad_id", ["../../etc/passwd", "../secret", "123/456", "a\\b", "123?x=1", "abc"])
+def test_arasaac_data_uri_rejects_invalid_ids(bad_id, monkeypatch):
+    def _boom(*args, **kwargs):
+        raise AssertionError("network/cache should not be touched for invalid IDs")
+
+    import clara.pictograms as pics
+    monkeypatch.setattr(pics, "_fetch_bytes", _boom)
+    assert ArasaacProvider().data_uri(bad_id) is None
+
+
+@pytest.mark.parametrize("bad_id", ["../../etc/passwd", "a/b", "a\\b", "foo..bar", "x?y=1"])
+def test_mulberry_data_uri_rejects_traversal_ids(bad_id, monkeypatch):
+    def _boom(*args, **kwargs):
+        raise AssertionError("network/cache should not be touched for invalid IDs")
+
+    import clara.pictograms as pics
+    monkeypatch.setattr(pics, "_fetch_bytes", _boom)
+    assert MulberryProvider().data_uri(bad_id) is None
+
+
+def test_data_uri_rejects_out_of_range_size(monkeypatch):
+    import clara.pictograms as pics
+    monkeypatch.setattr(pics, "_fetch_bytes", lambda *a, **k: (_ for _ in ()).throw(AssertionError("should not fetch")))
+    assert ArasaacProvider().data_uri(2417, size=99999) is None
+    assert ArasaacProvider().data_uri(2417, size=0) is None

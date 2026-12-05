@@ -13,6 +13,8 @@ Two outputs:
 from __future__ import annotations
 
 import html as _html
+import re
+from urllib.parse import urlparse
 
 _CSS = (
     ":root{--fg:#1a1a1a;--bg:#fff;--muted:#555;--line:#ddd;--code-bg:#f4f5f7}"
@@ -127,6 +129,20 @@ def _blocks_html(blocks: list) -> str:
     return "\n".join(out) or "<p></p>"
 
 
+_DATA_IMG_RE = re.compile(r"^data:image/(?:png|jpeg|jpg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$", re.I)
+
+
+def _safe_image_url(url: str) -> bool:
+    """Allow only http(s) URLs or base64 image data URIs in exported <img> tags."""
+    norm = re.sub(r"[\x00-\x20\x7f]", "", _html.unescape(url or ""))
+    if not norm:
+        return False
+    low = norm.lower()
+    if low.startswith(("http://", "https://")):
+        return True
+    return bool(_DATA_IMG_RE.match(norm))
+
+
 def _easyread_html(lines: list | None, embed_images: bool = False) -> str:
     items = []
     for ln in lines or []:
@@ -140,9 +156,9 @@ def _easyread_html(lines: list | None, embed_images: bool = False) -> str:
             if uri:  # fall back to the URL if the image can't be fetched
                 url = uri
         img = ""
-        if url:
-            alt = _html.escape(ln.get("keyword") or "")
-            img = f'<img src="{_html.escape(url)}" alt="{alt}">'
+        if url and _safe_image_url(url):
+            alt = _html.escape(ln.get("keyword") or "", quote=True)
+            img = f'<img src="{_html.escape(url, quote=True)}" alt="{alt}">'
         items.append(f'<li>{img}<span class="txt">{_html.escape(ln.get("text", ""))}</span></li>')
     return '<ol class="easyread">\n' + "\n".join(items) + "\n</ol>"
 
@@ -185,6 +201,19 @@ def document_html(
     )
 
 
+def _safe_pdf_url_fetcher(url: str, timeout: int = 10, ssl_context=None):
+    """Block file:// and private-network SSRF during WeasyPrint PDF rendering."""
+    scheme = urlparse(url or "").scheme.lower()
+    if scheme == "data":
+        from weasyprint import default_url_fetcher
+        return default_url_fetcher(url, timeout=timeout, ssl_context=ssl_context)
+    if scheme in ("http", "https"):
+        from .ingest import fetch_url_bytes
+        raw, _charset, mime = fetch_url_bytes(url, timeout=float(timeout))
+        return {"string": raw, "mime_type": mime}
+    raise ValueError(f"Disallowed URL scheme in PDF export: '{scheme or 'none'}'")
+
+
 def document_pdf(html_doc: str, *, tagged: bool = True) -> bytes:
     """Render accessible HTML to a tagged PDF (PDF/UA-1) via WeasyPrint."""
     try:
@@ -195,7 +224,8 @@ def document_pdf(html_doc: str, *, tagged: bool = True) -> bytes:
             "(on Windows it also needs the GTK runtime). Or open the accessible HTML "
             "and print to PDF — browsers tag it from the semantic markup."
         ) from e
+    doc = HTML(string=html_doc, url_fetcher=_safe_pdf_url_fetcher)
     try:
-        return HTML(string=html_doc).write_pdf(pdf_variant="pdf/ua-1" if tagged else None)
+        return doc.write_pdf(pdf_variant="pdf/ua-1" if tagged else None)
     except TypeError:
-        return HTML(string=html_doc).write_pdf()  # older WeasyPrint without pdf_variant
+        return doc.write_pdf()  # older WeasyPrint without pdf_variant

@@ -68,3 +68,28 @@ def test_pdf_produces_pdf_or_raises_clearly():
         assert "WeasyPrint" in str(e)
     else:
         assert out[:4] == b"%PDF"
+
+
+def test_easyread_html_strips_unsafe_image_urls():
+    lines = [
+        {"text": "A", "keyword": "a", "image_url": "file:///etc/passwd"},
+        {"text": "B", "keyword": "b", "image_url": "javascript:alert(1)"},
+        {"text": "C", "keyword": "c", "image_url": "data:text/html;base64,PHNjcmlwdD4="},
+        {"text": "D", "keyword": "d", "image_url": "data:image/png;base64,iVBORw0KGgo="},
+    ]
+    doc = document_html(kind="easyread", lines=lines)
+    assert "file://" not in doc
+    assert "javascript:" not in doc
+    assert "data:text/html" not in doc
+    assert 'src="data:image/png;base64,iVBORw0KGgo="' in doc
+
+
+def test_safe_pdf_url_fetcher_blocks_file_and_private():
+    import pytest
+
+    from clara.export import _safe_pdf_url_fetcher
+
+    with pytest.raises(ValueError, match="Disallowed"):
+        _safe_pdf_url_fetcher("file:///etc/passwd")
+    with pytest.raises(ValueError, match="non-public"):
+        _safe_pdf_url_fetcher("http://127.0.0.1:8000/secret")

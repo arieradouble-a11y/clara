@@ -12,6 +12,7 @@ import hmac
 import os
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -88,6 +89,62 @@ def bearer_token(authorization: str | None) -> str | None:
     if authorization and authorization.lower().startswith("bearer "):
         return authorization[7:].strip()
     return None
+
+
+def api_key() -> str:
+    """Optional shared API key (`CLARA_API_KEY`) guarding LLM and ingest endpoints."""
+    return os.environ.get("CLARA_API_KEY", "").strip()
+
+
+def check_api_key(authorization: str | None = None, x_api_key: str | None = None) -> bool:
+    """True when CLARA_API_KEY is unset, or the caller presented a matching key."""
+    expected = api_key()
+    if not expected:
+        return True
+    candidate = (x_api_key or "").strip() or (bearer_token(authorization) or "")
+    return bool(candidate) and hmac.compare_digest(candidate, expected)
+
+
+class RateLimiter:
+    """Simple per-client sliding-window rate limiter (stdlib only, thread-safe).
+
+    Disabled when max_per_minute <= 0 (default in local dev); enable in public
+    deployments by setting CLARA_RATE_LIMIT_RPM (e.g. 30).
+    """
+
+    def __init__(self, max_per_minute: int | None = None, *, window_seconds: int = 60):
+        self._explicit_limit = max_per_minute
+        self._window = window_seconds
+        self._hits: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def _limit(self) -> int:
+        if self._explicit_limit is not None:
+            return self._explicit_limit
+        try:
+            return int(os.environ.get("CLARA_RATE_LIMIT_RPM", "0"))
+        except ValueError:
+            return 0
+
+    def check(self, key: str) -> None:
+        limit = self._limit()
+        if limit <= 0:
+            return
+        now = time.time()
+        cutoff = now - self._window
+        with self._lock:
+            hits = [t for t in self._hits.get(key, []) if t >= cutoff]
+            if len(hits) >= limit:
+                self._hits[key] = hits
+                retry_after = int(self._window - (now - min(hits))) + 1
+                raise RateLimitedError(max(retry_after, 1))
+            hits.append(now)
+            self._hits[key] = hits
+            # Opportunistic cleanup so stale IPs don't accumulate indefinitely.
+            if len(self._hits) > 4096:
+                stale = [k for k, ts in self._hits.items() if not ts or ts[-1] < cutoff]
+                for k in stale:
+                    self._hits.pop(k, None)
 
 
 def _default_db() -> Path:
