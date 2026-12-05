@@ -7,12 +7,16 @@ const BASE = process.env.CLARA_API ?? "http://127.0.0.1:8000";
 export const dynamic = "force-dynamic";
 
 async function proxy(req: NextRequest, path: string[]): Promise<Response> {
-  const target = `${BASE}/${path.join("/")}`;
-  const reqHeaders: Record<string, string> = { "content-type": "application/json" };
+  const search = req.nextUrl.search || "";
+  const target = `${BASE}/${path.join("/")}${search}`;
+  const reqHeaders: Record<string, string> = {};
   const auth = req.headers.get("authorization");
   if (auth) reqHeaders["authorization"] = auth; // forward the bearer token
+  const apiKey = req.headers.get("x-api-key");
+  if (apiKey) reqHeaders["x-api-key"] = apiKey;
   const init: RequestInit = { method: req.method, headers: reqHeaders };
   if (req.method !== "GET" && req.method !== "HEAD") {
+    reqHeaders["content-type"] = req.headers.get("content-type") ?? "application/json";
     init.body = await req.text();
   }
   const upstream = await fetch(target, init);

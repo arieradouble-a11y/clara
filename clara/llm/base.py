@@ -18,7 +18,62 @@ no network dependency installed and the offline MockProvider path stays clean.
 from __future__ import annotations
 
 import os
+import threading
+import time
 from abc import ABC, abstractmethod
+
+_RETRY_STATUSES = {429, 500, 502, 503, 504}
+_CLIENT = None
+_CLIENT_LOCK = threading.Lock()
+
+
+def _http_client():
+    """Lazily constructed shared httpx.Client for connection pooling."""
+    global _CLIENT
+    if _CLIENT is None:
+        with _CLIENT_LOCK:
+            if _CLIENT is None:
+                import httpx
+                _CLIENT = httpx.Client()
+    return _CLIENT
+
+
+def _post_json(
+    url: str,
+    *,
+    payload: dict,
+    headers: dict[str, str] | None = None,
+    timeout: float = 120.0,
+    retries: int = 2,
+    backoff: float = 0.5,
+) -> dict:
+    """POST JSON with bounded retries on transient 429/5xx and transport errors."""
+    import httpx
+
+    client = _http_client()
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            r = client.post(url, headers=headers, json=payload, timeout=timeout)
+        except httpx.TransportError as e:
+            last_exc = e
+            if attempt >= retries:
+                raise
+            time.sleep(backoff * (2 ** attempt))
+            continue
+
+        if r.status_code in _RETRY_STATUSES and attempt < retries:
+            delay = backoff * (2 ** attempt)
+            ra = r.headers.get("Retry-After")
+            if ra and ra.isdigit():
+                delay = min(float(ra), 10.0)
+            time.sleep(delay)
+            continue
+
+        r.raise_for_status()
+        return r.json()
+    assert last_exc is not None
+    raise last_exc
 
 
 class LLMProvider(ABC):
@@ -77,21 +132,17 @@ class OpenAIProvider(LLMProvider):
             raise RuntimeError("OPENAI_API_KEY is not set")
 
     def chat(self, messages, *, max_tokens=2000, temperature=0.2):
-        import httpx
-
-        r = httpx.post(
+        data = _post_json(
             f"{self.base_url}/chat/completions",
             headers={"Authorization": f"Bearer {self.api_key}"},
-            json={
+            payload={
                 "model": self.model,
                 "temperature": temperature,
                 "max_tokens": max_tokens,
                 "messages": messages,
             },
-            timeout=120,
         )
-        r.raise_for_status()
-        return r.json()["choices"][0]["message"]["content"]
+        return data["choices"][0]["message"]["content"]
 
     def complete(self, system, prompt, *, max_tokens=2000, temperature=0.2):
         return self.chat(
@@ -111,8 +162,6 @@ class AnthropicProvider(LLMProvider):
         self.model = model or os.environ.get("CLARA_MODEL", "claude-sonnet-5")
 
     def chat(self, messages, *, max_tokens=2000, temperature=0.2):
-        import httpx
-
         # Anthropic takes the system prompt as a separate field, not a message.
         system = "\n\n".join(str(m.get("content", "")) for m in messages if m.get("role") == "system")
         body: dict = {
@@ -123,14 +172,11 @@ class AnthropicProvider(LLMProvider):
         }
         if system:
             body["system"] = system
-        r = httpx.post(
+        data = _post_json(
             "https://api.anthropic.com/v1/messages",
             headers={"x-api-key": self.api_key, "anthropic-version": "2023-06-01"},
-            json=body,
-            timeout=120,
+            payload=body,
         )
-        r.raise_for_status()
-        data = r.json()
         return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
 
     def complete(self, system, prompt, *, max_tokens=2000, temperature=0.2):
@@ -149,20 +195,16 @@ class OllamaProvider(LLMProvider):
         self.base_url = (base_url or os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")).rstrip("/")
 
     def chat(self, messages, *, max_tokens=2000, temperature=0.2):
-        import httpx
-
-        r = httpx.post(
+        data = _post_json(
             f"{self.base_url}/api/chat",
-            json={
+            payload={
                 "model": self.model,
                 "stream": False,
                 "options": {"temperature": temperature, "num_predict": max_tokens},
                 "messages": messages,
             },
-            timeout=120,
         )
-        r.raise_for_status()
-        return r.json()["message"]["content"]
+        return data["message"]["content"]
 
     def complete(self, system, prompt, *, max_tokens=2000, temperature=0.2):
         return self.chat(
