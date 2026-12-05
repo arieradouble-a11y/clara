@@ -122,6 +122,36 @@ print(res.output_readability.flesch_kincaid_grade)
 print(res.faithfulness.ok, res.faithfulness.warnings)
 ```
 
+### Deterministic guardrail & self-healing rewrites (`guard` / `guarded_simplify`)
+
+For pipelines (FinTech, MedTech, LegalTech, GovTech) that need a fast, offline
+check before showing an LLM rewrite or summary to a person:
+
+```python
+from clara import guard, guarded_simplify
+
+# Structured machine-readable verdict (0.3 ms/doc, zero LLM calls):
+res = guard(
+    "Give 5 mg within 10 business days.",
+    "Give 5 ml within 10 calendar days.",
+    lang="en",
+    strict=True,  # escalates lost negations & actor-fact swaps to fail/block
+)
+print(res.verdict, res.action)     # "fail", "block"
+print([f.code for f in res.findings])  # ["unit_mismatch", "unit_mismatch"]
+
+# Self-healing simplify: zero extra LLM calls when the first pass is clean;
+# sends a targeted repair prompt listing the exact losses when it fails:
+safe = guarded_simplify(source_text, level="plain", lang="ru", max_retries=1)
+```
+
+CI / CLI gate (`0` = pass, `1` = review with `--fail-on-review`, `2` = fail):
+
+```bash
+clara guard --source-file notice.txt --output-file draft.txt --lang ru --strict --json
+py scripts/eval_benchmark.py       # 65-case offline RU/EN/DE/ES benchmark
+```
+
 ### Reference UI (web)
 
 A zero-dependency reviewer — no Node toolchain, no build step, no API key:
@@ -170,8 +200,14 @@ uvicorn api.main:app --reload
 # GET  /            reference UI
 # POST /simplify    {"text": "...", "level": "plain"}
 # POST /verify      {"source": "...", "output": "..."}   (no LLM, offline)
+# POST /guard       {"source": "...", "output": "...", "strict": false}
 # POST /document    {"text": "# markdown ..."}           (no LLM, offline)
 ```
+
+For public deployments with a real LLM key, set `CLARA_API_KEY` (checked via
+`X-API-Key` or `Authorization: Bearer`) and `CLARA_RATE_LIMIT_RPM` to guard the
+LLM and `/ingest` endpoints. URL ingestion blocks `file://` and non-public/SSRF
+addresses on every redirect hop.
 
 ### As an LLM accessibility proxy (clara-proxy)
 
@@ -304,6 +340,33 @@ is nothing there for a "Stop updating" button to freeze, and none of them moves
 focus or scrolls while a request is in flight. The control belongs in clients
 that do stream; this module is the reference for them.
 
+### TypeScript / npm package (`@clara-a11y/core`)
+
+Because almost all AI chat frontends are written in TypeScript/JavaScript,
+[`packages/clara-a11y/`](packages/clara-a11y/) ships a **zero-runtime-dependency
+TypeScript port** of `delivery` + `docview`, plus a framework-agnostic
+`LiveDeliveryController` (for React, Vue, Svelte, or plain JS) with byte-for-byte
+parity tested against Python in CI (`tests/test_a11y_parity.py`):
+
+```ts
+import { LiveDeliveryController, BLOCK, DOCUMENT_CSS } from "@clara-a11y/core";
+
+const ctrl = new LiveDeliveryController({
+  policy: BLOCK,
+  documentOptions: { tocLabel: "Contents", codeLabel: "Code" },
+  onStateChange: (state) => render(state),
+});
+
+ctrl.feed(delta);          // commits only at whole blocks / lists / code fences
+ctrl.freeze();             // "Stop updating" without cancelling the stream
+ctrl.thaw();               // catch up safely
+ctrl.finish();             // build final static Document View
+ctrl.setMode("document");  // heading-navigable <article> + TOC, zero words changed
+```
+
+See [`packages/clara-a11y/README.md`](packages/clara-a11y/README.md) to build and
+run its test suite (`npm test`).
+
 ### Accessibility profile
 
 Operating systems have accessibility settings that applications respect; the
@@ -331,10 +394,17 @@ fail silently. A profile can also travel per request: `"clara": {"profile": {…
 
 Vendor chat UIs (ChatGPT, Claude, Gemini) don't let you change their backend —
 so Clara sits **on top**: the [`extension/`](extension/) folder is a Manifest V3
-browser extension. Select text on any page → right-click → *Simplify with
-Clara* → an accessible overlay shows the plain-language version with read-aloud
-and the faithfulness verdict. Localhost server by default (nothing leaves your
-machine); en/ru UI. Not store-published yet — see
+browser extension with two right-click actions on any selected text:
+
+- **Read as document (Clara, offline)** — reshapes the selection into a static,
+  heading-navigable document with a clickable table of contents, labelled code
+  blocks, and read-aloud. **Works 100% locally in the browser with no Clara
+  server required** and uses pure DOM construction (no `innerHTML`).
+- **Simplify with Clara** — sends the selection to your configured Clara server
+  (localhost by default — nothing leaves your machine) and shows the
+  plain-language version with read-aloud and the faithfulness verdict.
+
+English and Russian UI; not store-published yet — see
 [extension/README.md](extension/README.md) to load it unpacked.
 
 ### With Docker
