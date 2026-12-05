@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clara Accessibility Layer — Live Demo (Offline)</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --fg: #111827; --muted: #4b5563;
+      --line: #d1d5db; --accent: #0f7d74; --accent-fg: #ffffff; --code-bg: #f3f4f6;
+      --warn-bg: #fffbeb; --warn-fg: #92400e; --warn-line: #f59e0b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a; --card: #1e293b; --fg: #f1f5f9; --muted: #94a3b8;
+        --line: #334155; --accent: #14b8a6; --accent-fg: #042f2e; --code-bg: #0f172a;
+        --warn-bg: #451a03; --warn-fg: #fde68a; --warn-line: #d97706;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--fg);
+      font: 1.05rem/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    header, main { max-width: 1120px; margin: 0 auto; padding: 1.25rem; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; border-bottom: 1px solid var(--line); }
+    header h1 { margin: 0; font-size: 1.45rem; flex: 1; }
+    .subtitle { margin: .25rem 0 0; color: var(--muted); font-size: .95rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: 1rem 0; }
+    button, select {
+      font: inherit; padding: .5rem .9rem; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+    button[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; font-weight: 600; }
+    button:focus-visible, select:focus-visible, a:focus-visible, [tabindex]:focus {
+      outline: 3px solid var(--accent); outline-offset: 2px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .panel {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      padding: 1rem 1.25rem; display: flex; flex-direction: column; min-height: 420px;
+    }
+    .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .75rem; }
+    .panel-head h2 { margin: 0; font-size: 1.1rem; }
+    .badge {
+      font-size: .85rem; padding: .2rem .55rem; border-radius: 999px;
+      border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+    }
+    .stream-box { white-space: pre-wrap; flex: 1; overflow: auto; }
+    .status-bar {
+      margin: 0 0 .75rem; padding: .5rem .75rem; border-radius: 8px;
+      background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line);
+      font-size: .9rem;
+    }
+    .clara-doc h2 { font-size: 1.3rem; margin: 1.25rem 0 .5rem; }
+    .clara-doc h3 { font-size: 1.1rem; margin: 1rem 0 .4rem; }
+    .clara-toc { border: 1px solid var(--line); border-radius: 10px; padding: .75rem 1rem; margin: 0 0 1rem; }
+    .clara-toc h2 { font-size: 1rem; margin: 0 0 .4rem; }
+    .clara-toc ol { margin: 0; padding-left: 1.25rem; }
+    .clara-code pre {
+      margin: 0; padding: .75rem; overflow-x: auto; background: var(--code-bg);
+      border: 1px solid var(--line); border-radius: 8px; font-size: .9rem;
+    }
+    .clara-code figcaption { font-size: .85rem; color: var(--muted); margin-bottom: .25rem; }
+    blockquote { margin: 0 0 1rem; padding: .2rem 0 .2rem 1rem; border-left: 4px solid var(--line); }
+    @media print {
+      header, .controls, .raw-panel, .panel-head button { display: none !important; }
+      body, .panel { background: #fff; color: #000; border: 0; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 id="page-title">Clara Accessibility Layer — Live Demo</h1>
+      <p class="subtitle" id="page-sub">Compare raw token streaming against safe delivery boundaries, Stop updating (freeze/thaw), and static Document View — 100% offline in your browser.</p>
+    </div>
+    <label>
+      <span id="lang-label">Language</span>
+      <select id="lang-select" aria-label="Language">
+        <option value="en">English</option>
+        <option value="ru">Русский</option>
+      </select>
+    </label>
+  </header>
+
+  <main>
+    <div class="controls" role="toolbar" aria-label="Simulation controls">
+      <button type="button" id="btn-start" class="primary">Start simulated stream</button>
+      <label>
+        <span id="policy-label">Clara policy:</span>
+        <select id="policy-select">
+          <option value="block" selected>block (whole paragraphs/lists/code)</option>
+          <option value="sentence">sentence (whole sentences)</option>
+          <option value="complete">complete (single static commit)</option>
+        </select>
+      </label>
+      <button type="button" id="btn-freeze" aria-pressed="false" disabled>Stop updating</button>
+      <button type="button" id="btn-doc" aria-pressed="false">Read as document</button>
+      <button type="button" id="btn-print">Print</button>
+    </div>
+
+    <p id="live-status" role="status" aria-live="polite" class="status-bar" hidden></p>
+
+    <div class="grid">
+      <section class="panel raw-panel" aria-labelledby="raw-heading">
+        <div class="panel-head">
+          <h2 id="raw-heading">Typical AI chat (raw tokens)</h2>
+          <span class="badge" id="raw-commits">Screen moves: 0</span>
+        </div>
+        <div id="raw-out" class="stream-box"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="clara-heading">
+        <div class="panel-head">
+          <h2 id="clara-heading">With @clara-a11y/core</h2>
+          <span class="badge" id="clara-commits">Screen moves: 0</span>
+        </div>
+        <div id="clara-out" class="stream-box"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    "use strict";
+
+    const SAMPLES = {
+      en: [
+        "# Housing Benefit Notice",
+        "",
+        "You may be eligible for a monthly payment. You do not need to visit the office in person. Author: J. Smith.",
+        "",
+        "## How to apply",
+        "",
+        "1. Fill in Form 27A carefully.",
+        "2. Attach proof of residency.",
+        "3. Submit before 30 September 2026.",
+        "",
+        "> You will receive a written decision within 10 business days.",
+        "",
+        "```json",
+        "{",
+        '  "form": "27A",',
+        '  "deadline": "2026-09-30"',
+        "}",
+        "```",
+        "",
+        "If your income changes, notify the agency within 14 days."
+      ].join("\n"),
+      ru: [
+        "# Пособие по уходу",
+        "",
+        "Вы можете получить ежемесячную выплату. Лично посещать ведомство не требуется. Автор — А. С. Пушкин.",
+        "",
+        "## Как подать заявление",
+        "",
+        "1. Заполните Форму 27А.",
+        "2. Приложите справку о доходах.",
+        "3. Отправьте документы до 30 сентября 2026 года.",
+        "",
+        "> Письменное решение придёт в течение 10 рабочих дней.",
+        "",
+        "```json",
+        "{",
+        '  "form": "27А",',
+        '  "deadline": "2026-09-30"',
+        "}",
+        "```",
+        "",
+        "Если ваш доход изменится, сообщите в фонд в течение 14 дней."
+      ].join("\n"),
+    };
+
+    const STRINGS = {
+      en: {
+        title: "Clara Accessibility Layer — Live Demo",
+        sub: "Compare raw token streaming against safe delivery boundaries, Stop updating (freeze/thaw), and static Document View — 100% offline in your browser.",
+        start: "Start simulated stream",
+        stop: "Stop updating",
+        resume: "Resume updating",
+        doc: "Read as document",
+        stream: "Stream view",
+        print: "Print",
+        rawHead: "Typical AI chat (raw tokens)",
+        claraHead: "With @clara-a11y/core",
+        moves: "Screen moves: ",
+        toc: "Contents",
+        code: "Code",
+        paused: "Screen updates paused; answer continues arriving in the background.",
+        done: "Stream finished.",
+      },
+      ru: {
+        title: "Слой доступности Clara — живая демонстрация",
+        sub: "Сравните обычный потоковый вывод по токенам с безопасными границами, кнопкой «Остановить обновление» и режимом документа — 100% оффлайн.",
+        start: "Запустить симуляцию стрима",
+        stop: "Остановить обновление",
+        resume: "Возобновить обновление",
+        doc: "Читать как документ",
+        stream: "Режим потока",
+        print: "Печать",
+        rawHead: "Обычный AI-чат (по токенам)",
+        claraHead: "С @clara-a11y/core",
+        moves: "Перерисовок экрана: ",
+        toc: "Содержание",
+        code: "Код",
+        paused: "Обновление экрана остановлено; ответ продолжает приходить в фоне.",
+        done: "Стрим завершён.",
+      },
+    };
+
+    const BLOCK_BREAK = /\n[ \t]*\n/g;
+    const SENT_END = /[.!?…]+["'»”’)\]]*(?=\s)/g;
+    const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/gm;
+    const BLOCK_LINE = /^[ \t]{0,3}(?:#{1,6}[ \t]|[-*+][ \t]|\d{1,9}[.)][ \t]|>)/;
+    const LETTER = /\p{L}/u;
+    const ALNUM = /[\p{L}\p{N}]/u;
+
+    function countSub(s, sub) {
+      let c = 0, p = 0;
+      while ((p = s.indexOf(sub, p)) !== -1) { c++; p += sub.length; }
+      return c;
+    }
+
+    function fencedSpans(s) {
+      const spans = [];
+      let openAt = null, marker = "", m;
+      FENCE.lastIndex = 0;
+      while ((m = FENCE.exec(s)) !== null) {
+        if (openAt === null) { openAt = m.index; marker = m[1][0]; }
+        else if (m[1][0] === marker) {
+          const nl = s.indexOf("\n", m.index + m[0].length);
+          spans.push([openAt, nl === -1 ? s.length : nl + 1]);
+          openAt = null;
+        }
+      }
+      if (openAt !== null) spans.push([openAt, Infinity]);
+      return spans;
+    }
+
+    function inlineOpen(s) {
+      if (countSub(s, "`") % 2 || countSub(s, "**") % 2) return true;
+      if (countSub(s, "[") !== countSub(s, "]")) return true;
+      const t = s.lastIndexOf("](");
+      return t !== -1 && s.lastIndexOf(")") < t;
+    }
+
+    function isInitial(s, i) {
+      const j = i - 1;
+      if (j < 0 || !LETTER.test(s[j])) return false;
+      return j === 0 || !ALNUM.test(s[j - 1]);
+    }
+
+    class Delivery {
+      constructor(policy) { this.policy = policy; this.pending = ""; this.frozen = false; this.commits = 0; }
+      feed(delta) {
+        this.pending += delta || "";
+        if (this.frozen || this.policy === "complete" || !this.pending) return [];
+        if (this.policy === "raw") return [this.take(this.pending.length)];
+        const out = [];
+        let cut;
+        while ((cut = this.boundary(this.pending)) > 0) out.push(this.take(cut));
+        return out;
+      }
+      close() { this.frozen = false; return this.take(this.pending.length); }
+      freeze() { this.frozen = true; }
+      thaw() { this.frozen = false; return this.feed(""); }
+      take(cut) {
+        if (cut <= 0) return "";
+        const chunk = this.pending.slice(0, cut);
+        this.pending = this.pending.slice(cut);
+        this.commits++;
+        return chunk;
+      }
+      boundary(s) {
+        const unsafe = fencedSpans(s);
+        const cuts = new Set();
+        let m;
+        BLOCK_BREAK.lastIndex = 0;
+        while ((m = BLOCK_BREAK.exec(s)) !== null) cuts.add(m.index + m[0].length);
+        if (this.policy !== "block") {
+          SENT_END.lastIndex = 0;
+          while ((m = SENT_END.exec(s)) !== null) {
+            if (s[m.index] === "." && isInitial(s, m.index)) continue;
+            const ls = s.lastIndexOf("\n", m.index - 1) + 1;
+            if (BLOCK_LINE.test(s.slice(ls))) continue;
+            cuts.add(m.index + m[0].length);
+          }
+        }
+        for (const i of [...cuts].sort((a, b) => a - b)) {
+          if (unsafe.some(([a, b]) => a < i && i < b)) continue;
+          if (inlineOpen(s.slice(0, i))) continue;
+          return i;
+        }
+        return 0;
+      }
+    }
+
+    function renderDocDom(container, text, tocLabel, codeLabel) {
+      container.textContent = "";
+      const lines = (text || "").replace(/\r\n?/g, "\n").split("\n");
+      const blocks = [];
+      let para = [], quote = [];
+      const flushPara = () => { if (para.length) { blocks.push({ type: "p", text: para.join(" ").trim() }); para = []; } };
+      const flushQuote = () => { if (quote.length) { blocks.push({ type: "q", text: quote.join(" ").trim() }); quote = []; } };
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const fence = /^\s{0,3}(`{3,}|~{3,})\s*(\S*)\s*$/.exec(line);
+        if (fence) {
+          flushPara(); flushQuote();
+          const marker = fence[1][0], info = fence[2] || "", code = [];
+          while (++i < lines.length) {
+            const close = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
+            if (close && close[1][0] === marker) break;
+            code.push(lines[i]);
+          }
+          blocks.push({ type: "code", text: code.join("\n").replace(/\n+$/, ""), info });
+          continue;
+        }
+        if (!line.trim()) { flushPara(); flushQuote(); continue; }
+        const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+        if (h) { flushPara(); flushQuote(); blocks.push({ type: "h", level: h[1].length, text: h[2].trim() }); continue; }
+        const q = /^\s{0,3}>\s?(.*)$/.exec(line);
+        if (q) { flushPara(); quote.push(q[1].trim()); continue; }
+        flushQuote();
+        const ul = /^\s{0,3}[-*+]\s+(.*)$/.exec(line);
+        if (ul) { flushPara(); blocks.push({ type: "li", ordered: false, text: ul[1].trim() }); continue; }
+        const ol = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/.exec(line);
+        if (ol) { flushPara(); blocks.push({ type: "li", ordered: true, text: ol[1].trim() }); continue; }
+        para.push(line.trim());
+      }
+      flushPara(); flushQuote();
+
+      const art = document.createElement("article");
+      art.className = "clara-doc";
+      const heads = blocks.filter((b) => b.type === "h");
+      heads.forEach((h, idx) => { h.id = "demo-h-" + (idx + 1); });
+
+      if (heads.length >= 2) {
+        const nav = document.createElement("nav");
+        nav.className = "clara-toc";
+        nav.setAttribute("aria-label", tocLabel);
+        const nh = document.createElement("h2");
+        nh.textContent = tocLabel;
+        const nol = document.createElement("ol");
+        for (const h of heads) {
+          const li = document.createElement("li");
+          const a = document.createElement("a");
+          a.href = "#" + h.id;
+          a.textContent = h.text;
+          a.onclick = (e) => {
+            e.preventDefault();
+            const el = art.querySelector("#" + h.id);
+            if (el) { el.scrollIntoView({ block: "start" }); el.focus(); }
+          };
+          li.append(a);
+          nol.append(li);
+        }
+        nav.append(nh, nol);
+        art.append(nav);
+      }
+
+      let listEl = null, listTag = null;
+      for (const b of blocks) {
+        if (b.type === "li") {
+          const want = b.ordered ? "ol" : "ul";
+          if (listTag !== want) { listEl = document.createElement(want); art.append(listEl); listTag = want; }
+          const li = document.createElement("li");
+          li.textContent = b.text;
+          listEl.append(li);
+          continue;
+        }
+        listEl = null; listTag = null;
+        if (b.type === "h") {
+          const el = document.createElement("h" + Math.min(6, b.level + 1));
+          el.id = b.id; el.tabIndex = -1; el.textContent = b.text;
+          art.append(el);
+        } else if (b.type === "code") {
+          const fig = document.createElement("figure");
+          fig.className = "clara-code";
+          const cap = document.createElement("figcaption");
+          cap.textContent = b.info ? `${codeLabel} (${b.info})` : codeLabel;
+          const pre = document.createElement("pre");
+          pre.tabIndex = 0;
+          const code = document.createElement("code");
+          code.textContent = b.text;
+          pre.append(code); fig.append(cap, pre); art.append(fig);
+        } else if (b.type === "q") {
+          const bq = document.createElement("blockquote");
+          const qp = document.createElement("p");
+          qp.textContent = b.text; bq.append(qp); art.append(bq);
+        } else {
+          const p = document.createElement("p");
+          p.textContent = b.text; art.append(p);
+        }
+      }
+      container.append(art);
+    }
+
+    let timer = null;
+    let lang = "en";
+    let docMode = false;
+    let rawCommits = 0;
+    let claraText = "";
+    let delivery = new Delivery("block");
+
+    const $ = (id) => document.getElementById(id);
+
+    function refreshStrings() {
+      const s = STRINGS[lang];
+      document.documentElement.lang = lang;
+      $("page-title").textContent = s.title;
+      $("page-sub").textContent = s.sub;
+      $("btn-start").textContent = s.start;
+      $("btn-freeze").textContent = delivery.frozen ? s.resume : s.stop;
+      $("btn-doc").textContent = docMode ? s.stream : s.doc;
+      $("btn-print").textContent = s.print;
+      $("raw-heading").textContent = s.rawHead;
+      $("clara-heading").textContent = s.claraHead;
+      $("raw-commits").textContent = s.moves + rawCommits;
+      $("clara-commits").textContent = s.moves + delivery.commits;
+      renderClara();
+    }
+
+    function renderClara() {
+      const box = $("clara-out");
+      const s = STRINGS[lang];
+      $("clara-commits").textContent = s.moves + delivery.commits;
+      if (docMode) {
+        box.style.whiteSpace = "normal";
+        renderDocDom(box, claraText, s.toc, s.code);
+      } else {
+        box.style.whiteSpace = "pre-wrap";
+        box.textContent = claraText;
+      }
+    }
+
+    function announce(msg) {
+      const bar = $("live-status");
+      if (!msg) { bar.hidden = true; bar.textContent = ""; return; }
+      bar.hidden = false;
+      bar.textContent = msg;
+    }
+
+    function startStream() {
+      if (timer) clearInterval(timer);
+      const source = SAMPLES[lang];
+      const policy = $("policy-select").value;
+      delivery = new Delivery(policy);
+      rawCommits = 0;
+      claraText = "";
+      $("raw-out").textContent = "";
+      $("btn-freeze").disabled = false;
+      $("btn-freeze").setAttribute("aria-pressed", "false");
+      announce("");
+      refreshStrings();
+
+      let pos = 0;
+      timer = setInterval(() => {
+        if (pos >= source.length) {
+          clearInterval(timer); timer = null;
+          const tail = delivery.close();
+          if (tail) claraText += tail;
+          $("btn-freeze").disabled = true;
+          $("btn-freeze").setAttribute("aria-pressed", "false");
+          renderClara();
+          announce(STRINGS[lang].done);
+          return;
+        }
+        const delta = source.slice(pos, pos + 5);
+        pos += 5;
+        rawCommits++;
+        $("raw-out").textContent += delta;
+        $("raw-commits").textContent = STRINGS[lang].moves + rawCommits;
+
+        const units = delivery.feed(delta);
+        if (units.length) {
+          claraText += units.join("");
+          renderClara();
+        } else if (delivery.frozen) {
+          announce(`${STRINGS[lang].paused} (+${delivery.pending.length})`);
+        }
+      }, 40);
+    }
+
+    $("btn-start").onclick = startStream;
+    $("btn-freeze").onclick = () => {
+      if (delivery.frozen) {
+        const units = delivery.thaw();
+        if (units.length) claraText += units.join("");
+        $("btn-freeze").setAttribute("aria-pressed", "false");
+        announce("");
+      } else {
+        delivery.freeze();
+        $("btn-freeze").setAttribute("aria-pressed", "true");
+        announce(STRINGS[lang].paused);
+      }
+      refreshStrings();
+    };
+    $("btn-doc").onclick = () => {
+      docMode = !docMode;
+      $("btn-doc").setAttribute("aria-pressed", String(docMode));
+      refreshStrings();
+    };
+    $("btn-print").onclick = () => {
+      if (!docMode) { docMode = true; $("btn-doc").setAttribute("aria-pressed", "true"); refreshStrings(); }
+      window.print();
+    };
+    $("lang-select").onchange = (e) => { lang = e.target.value; refreshStrings(); };
+
+    // Populate initial static sample so visitors see Document View immediately.
+    claraText = SAMPLES[lang];
+    $("raw-out").textContent = SAMPLES[lang];
+    refreshStrings();
+  })();
+  </script>
+</body>
+</html>
