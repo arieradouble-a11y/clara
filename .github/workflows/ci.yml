@@ -54,3 +54,19 @@ jobs:
           cache-dependency-path: web-next/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  clara-a11y:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/clara-a11y
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: packages/clara-a11y/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: node --check ../../extension/background.js

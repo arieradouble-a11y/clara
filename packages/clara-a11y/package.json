@@ -1,0 +1,59 @@
+{
+  "name": "@clara-a11y/core",
+  "version": "0.1.0",
+  "description": "Zero-dependency accessibility layer for AI chat interfaces: safe streaming delivery boundaries, Stop-updating freeze/thaw, and static navigable Document View.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./delivery": {
+      "types": "./dist/delivery.d.ts",
+      "import": "./dist/delivery.js"
+    },
+    "./docview": {
+      "types": "./dist/docview.d.ts",
+      "import": "./dist/docview.js"
+    },
+    "./controller": {
+      "types": "./dist/controller.d.ts",
+      "import": "./dist/controller.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "accessibility",
+    "a11y",
+    "wcag",
+    "ai",
+    "llm",
+    "streaming",
+    "screen-reader",
+    "magnifier",
+    "document-view",
+    "cognitive-accessibility"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/arieradouble-a11y/clara.git",
+    "directory": "packages/clara-a11y"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}
