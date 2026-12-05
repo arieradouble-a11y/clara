@@ -1,10 +1,11 @@
 """Faithfulness verification — the heart of Clara.
 
 Any model can shorten text. The value here is proving the shortened text did
-not silently drop a deadline, flip a negation, or invent a number. This module
-compares the deterministic fact inventory of the source against the output and
-reports drift. Numbers and dates are hard signals; negation/obligation/condition
-deltas are review warnings for a human to confirm.
+not silently drop a deadline, flip a negation, swap a dosage unit, or invent a
+number. This module compares the deterministic fact inventory of the source
+against the output and reports drift. Numbers, measurements/units, dates, and
+identifiers are hard signals; negation/obligation/condition/relation deltas are
+review warnings for a human to confirm.
 
 SCOPE — what this does NOT do, stated plainly because the difference is easy to
 misread as a stronger guarantee than it is:
@@ -46,6 +47,8 @@ class FaithfulnessReport:
     invented_identifiers: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     relations: dict = field(default_factory=dict)
+    dropped_measurements: list[str] = field(default_factory=list)
+    invented_measurements: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -54,6 +57,8 @@ class FaithfulnessReport:
         return not (
             self.dropped_quantities
             or self.invented_quantities
+            or self.dropped_measurements
+            or self.invented_measurements
             or self.dropped_dates
             or self.invented_dates
             or self.dropped_identifiers
@@ -70,12 +75,11 @@ def _diff(src: Counter, out: Counter) -> tuple[list[str], list[str]]:
 def verify(source: str, output: str, lang: str = "en") -> FaithfulnessReport:
     s, o = inventory(source, lang), inventory(output, lang)
     dq, iq = _diff(s["quantities"], o["quantities"])
+    dm, im = _diff(s["measurements"], o["measurements"])
     dd, idt = _diff(s["dates"], o["dates"])
     di, ii = _diff(s["identifiers"], o["identifiers"])
 
     warnings: list[str] = []
-    # A dropped "not" is only worrying if the output didn't re-express it with an
-    # inherently-negative word ("forbidden", "prohibited", …).
     # Compare total negative force (explicit + implicit) on both sides so both:
     #   - "not permitted" -> "forbidden" stays clean, AND
     #   - "forbidden" -> "allowed" (dropped implicit negation) IS caught.
@@ -109,4 +113,15 @@ def verify(source: str, output: str, lang: str = "en") -> FaithfulnessReport:
         else:
             warnings.append("An action's amount, deadline, condition or force may have changed. "
                             "Compare the source and rewrite in the relation report.")
-    return FaithfulnessReport(dq, iq, dd, idt, di, ii, warnings, relations)
+    return FaithfulnessReport(
+        dropped_quantities=dq,
+        invented_quantities=iq,
+        dropped_dates=dd,
+        invented_dates=idt,
+        dropped_identifiers=di,
+        invented_identifiers=ii,
+        warnings=warnings,
+        relations=relations,
+        dropped_measurements=dm,
+        invented_measurements=im,
+    )

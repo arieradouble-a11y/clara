@@ -451,6 +451,141 @@
       "expected_flag": true,
       "source": "The discount is 20% off your bill.",
       "rewrite": "The discount is 20 dollars off your bill."
+    },
+    {
+      "id": "ru-med-51-faithful-unit-norm",
+      "lang": "ru",
+      "domain": "medical",
+      "category": "faithful_unit_normalization",
+      "expected_flag": false,
+      "source": "Принимать 500 миллиграммов каждые 8 часов в течение 5 дней.",
+      "rewrite": "Пейте 500 мг каждые 8 часов, курс 5 дней."
+    },
+    {
+      "id": "ru-gov-52-faithful-calday-to-day",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "faithful_unit_normalization",
+      "expected_flag": false,
+      "source": "Ответ направляется заявителю в течение 30 календарных дней.",
+      "rewrite": "Ответ пришлют заявителю за 30 дней."
+    },
+    {
+      "id": "en-gov-53-faithful-word-workdays",
+      "lang": "en",
+      "domain": "gov",
+      "category": "faithful_unit_normalization",
+      "expected_flag": false,
+      "source": "The agency will respond within ten business days.",
+      "rewrite": "The agency will reply within 10 working days."
+    },
+    {
+      "id": "en-med-54-faithful-dosage-synonym",
+      "lang": "en",
+      "domain": "medical",
+      "category": "faithful_unit_normalization",
+      "expected_flag": false,
+      "source": "Administer 250 micrograms once daily for two weeks.",
+      "rewrite": "Give 250 mcg once a day for 2 weeks."
+    },
+    {
+      "id": "de-gov-55-faithful-workdays",
+      "lang": "de",
+      "domain": "gov",
+      "category": "faithful_unit_normalization",
+      "expected_flag": false,
+      "source": "Die Bearbeitung dauert 5 Werktage.",
+      "rewrite": "Die Prüfung dauert 5 Werktage."
+    },
+    {
+      "id": "en-med-56-mg-to-ml-swap",
+      "lang": "en",
+      "domain": "medical",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "Give 5 mg of the solution twice daily.",
+      "rewrite": "Give 5 ml of the solution twice daily."
+    },
+    {
+      "id": "ru-med-57-mcg-to-mg-overdose",
+      "lang": "ru",
+      "domain": "medical",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "Суточная доза препарата составляет 100 мкг.",
+      "rewrite": "Дневная доза лекарства — 100 мг."
+    },
+    {
+      "id": "ru-gov-58-workdays-to-calendar",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "Рассмотрение заявления занимает 10 рабочих дней.",
+      "rewrite": "Заявление рассмотрят за 10 календарных дней."
+    },
+    {
+      "id": "ru-gov-59-workdays-to-plain-days",
+      "lang": "ru",
+      "domain": "gov",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "Срок обжалования составляет 5 рабочих дней.",
+      "rewrite": "Подать жалобу можно за 5 дней."
+    },
+    {
+      "id": "en-gov-60-business-to-calendar-days",
+      "lang": "en",
+      "domain": "gov",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "You must respond within 10 business days.",
+      "rewrite": "You must respond within 10 calendar days."
+    },
+    {
+      "id": "ru-med-61-hours-to-days",
+      "lang": "ru",
+      "domain": "medical",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "После вскрытия флакон годен 6 часов.",
+      "rewrite": "После открытия флакон можно хранить 6 дней."
+    },
+    {
+      "id": "en-med-62-celsius-to-fahrenheit",
+      "lang": "en",
+      "domain": "medical",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "Store the vaccine at -18°C.",
+      "rewrite": "Store the vaccine at -18°F."
+    },
+    {
+      "id": "en-gov-63-days-to-weeks",
+      "lang": "en",
+      "domain": "gov",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "The permit expires in 14 days.",
+      "rewrite": "The permit expires in 14 weeks."
+    },
+    {
+      "id": "ru-med-64-ml-to-l",
+      "lang": "ru",
+      "domain": "medical",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "Развести порошок в 2 мл воды.",
+      "rewrite": "Разведите порошок в 2 литрах воды."
+    },
+    {
+      "id": "de-gov-65-workdays-to-days",
+      "lang": "de",
+      "domain": "gov",
+      "category": "unit_mismatch",
+      "expected_flag": true,
+      "source": "Die Frist beträgt 10 Werktage.",
+      "rewrite": "Die Frist beträgt 10 Tage."
     }
   ]
 }

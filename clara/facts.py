@@ -21,21 +21,67 @@ from .lang import get_pack
 #   - currency symbol or ISO code before OR after the number ($500, 500 USD, 500 ₽)
 #   - US/EN comma thousands (1,200.50), EU dot thousands (1.200,50), space/NBSP
 #     thousands (1 250,50), and decimal commas or dots (12,5% == 12.5%)
+_NUM_PART = (
+    r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?"
+    r"|\d{1,3}(?:\.\d{3})+,\d+"
+    r"|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)"
+    r"|\d+(?:[.,]\d+)?"
+)
 _CUR_TOK = r"[$€£₽]|\b(?:usd|eur|rub|gbp)\b"
 _PCT_TOK = r"%|\bpercent\b|\bпроцент\w*|\bprozent\w*|\bpor\s+ciento\b|\bpour\s+cent\b|\bpourcent\w*"
 _QTY_RE = re.compile(
     rf"(?<!\w)(?P<sign>[-−])?"
     rf"(?:(?P<cur_pre>{_CUR_TOK})[ \t\u00a0\u202f]*)?"
-    rf"(?P<num>"
-    rf"\d{{1,3}}(?:[ \u00a0\u202f]\d{{3}})+(?:[.,]\d+)?"
-    rf"|\d{{1,3}}(?:\.\d{{3}})+,\d+"
-    rf"|\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?(?!\d)"
-    rf"|\d+(?:[.,]\d+)?"
-    rf")"
+    rf"(?P<num>{_NUM_PART})"
     rf"(?:[ \t\u00a0\u202f]*(?P<pct>{_PCT_TOK})"
     rf"|[ \t\u00a0\u202f]*(?P<cur_post>{_CUR_TOK})(?![ \t\u00a0\u202f]*\d))?",
     re.IGNORECASE,
 )
+
+# Canonical unit groups for deterministic measurement/dosage/deadline checks.
+# Ordered so compound units ("business days", "рабочих дней") beat bare "days".
+_UNIT_GROUPS: list[tuple[str, str]] = [
+    ("mcg", r"mcg|µg|μg|мкг|micrograms?|микрограмм\w*"),
+    ("mg", r"mg|мг|milligrams?|миллиграмм\w*"),
+    ("kg", r"kg|кг|kilograms?|килограмм\w*"),
+    ("g", r"grams?|гр\.?|грамм\w*|g"),
+    ("ml", r"ml|мл|milliliters?|millilitres?|миллилитр\w*"),
+    ("l", r"liters?|litres?|литр\w*"),
+    ("iu", r"iu|ме"),
+    ("°c", r"°\s*c|℃|degrees?\s+celsius|градус\w*\s+цельси\w*"),
+    ("°f", r"°\s*f|℉|degrees?\s+fahrenheit|градус\w*\s+фаренгейт\w*"),
+    ("workday", (
+        r"(?:business|working)\s+days?"
+        r"|рабоч\w*\s+(?:дн\w*|день|суток|сутки)"
+        r"|werktag(?:e|en|s)?"
+        r"|d[ií]as?\s+h[aá]biles?"
+        r"|jours?\s+ouvr[eéa]\w*"
+    )),
+    ("day", (
+        r"(?:calendar\s+)?days?"
+        r"|(?:календарн\w*\s+)?(?:дн\w*|день|суток|сутки)"
+        r"|(?:kalender)?tag(?:e|en)?"
+        r"|d[ií]as?(?:\s+(?:naturales|calendario))?"
+        r"|jours?(?:\s+calendaires)?"
+    )),
+    ("hour", r"hours?|hrs?|час(?:а|ов|у|ом|е|ам|ами|ах)?|stund(?:e|en)|horas?|heures?|h"),
+    ("min", r"minutes?|mins?|минут\w*|мин\.?|minut(?:e|en)|minutos?"),
+    ("week", r"weeks?|недел\w*|woche(?:n)?|semanas?|semaines?"),
+    ("month", r"months?|месяц\w*|monat(?:e|en)?|mes(?:es)?|mois"),
+    ("year", r"years?|yrs?|год(?:а|у|ом|е|ов|ам|ами|ах)?|лет|jahr(?:e|en)?|a[ñn]os?|ans?"),
+    ("km", r"km|км|kilometers?|kilometres?|километр\w*"),
+    ("cm", r"cm|см|centimeters?|centimetres?|сантиметр\w*"),
+    ("mm", r"mm|мм|millimeters?|millimetres?|миллиметр\w*"),
+    ("m", r"meters?|metres?|метр\w*"),
+]
+_UNIT_ALT = "|".join(f"(?P<u_{i}>{pat})" for i, (_canon, pat) in enumerate(_UNIT_GROUPS))
+_UNIT_CANON = {f"u_{i}": canon for i, (canon, _pat) in enumerate(_UNIT_GROUPS)}
+_UNIT_BOUNDARY = r"(?![A-Za-zА-Яа-яЁёÄÖÜäöüßÁÉÍÓÚÜÑáéíóúüñÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸŒÆàâäçéèêëîïôöùûüÿœæ])"
+_MEAS_RE = re.compile(
+    rf"(?<!\w)(?P<sign>[-−])?(?P<num>{_NUM_PART})[ \t\u00a0\u202f]*(?:{_UNIT_ALT}){_UNIT_BOUNDARY}",
+    re.IGNORECASE,
+)
+_UNIT_HEAD_RE = re.compile(rf"[ \t\u00a0\u202f]+(?:{_UNIT_ALT}){_UNIT_BOUNDARY}", re.IGNORECASE)
 
 _ISO_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")            # 2024-01-31
 _SLASH_RE = re.compile(r"\b(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})\b")  # 31/01/2024 or 31.01.2024
@@ -200,31 +246,85 @@ def _words_to_number(run: list, units: dict, scales: dict, join: set) -> int:
     return result + current
 
 
-def _extract_number_words(text: str, pack) -> list[str]:
-    """Spelled-out numbers as canonical digit strings, so "five hundred" matches
-    "500". Only emits values >= 100 or runs of >= 2 number words — a bare "one"
-    in prose is left alone to avoid noise."""
+def _iter_number_word_runs(text: str, pack):
+    """Yield (value, count, end_offset) for spelled-out number runs in `text`."""
     units = pack.number_units
     if not units:
-        return []
+        return
     scales, join = pack.number_scales, pack.number_join
-    tokens = _LETTERS_RE.findall((text or "").lower())
-    out: list[str] = []
-    i, n = 0, len(tokens)
+    matches = list(_LETTERS_RE.finditer(text or ""))
+    i, n = 0, len(matches)
     while i < n:
         run: list[str] = []
         count = 0
-        while i < n and (tokens[i] in units or tokens[i] in scales or (run and tokens[i] in join)):
-            if tokens[i] not in join:
-                count += 1
-            run.append(tokens[i])
-            i += 1
+        last_end = 0
+        while i < n:
+            tok = matches[i].group(0).lower()
+            if tok in units or tok in scales or (run and tok in join):
+                if run and (text or "")[last_end:matches[i].start()].strip("- \t\u00a0\u202f"):
+                    break
+                if tok not in join:
+                    count += 1
+                run.append(tok)
+                last_end = matches[i].end()
+                i += 1
+            else:
+                break
         if count:
-            value = _words_to_number(run, units, scales, join)
-            if value >= 100 or count >= 2:
-                out.append(str(value))
+            yield _words_to_number(run, units, scales, join), count, last_end
         else:
             i += 1
+
+
+def _extract_number_words(text: str, pack) -> list[str]:
+    """Spelled-out numbers as canonical digit strings, so "five hundred" matches
+    "500" and "ten business days" matches "10 business days". Emits values >= 100,
+    runs of >= 2 number words, or values >= 2 directly followed by a unit."""
+    out: list[str] = []
+    for value, count, end_pos in _iter_number_word_runs(text, pack):
+        if value >= 100 or count >= 2 or (value >= 2 and _UNIT_HEAD_RE.match(text or "", end_pos)):
+            out.append(str(value))
+    return out
+
+
+def _matched_unit(m: re.Match) -> str | None:
+    for group_name, canon in _UNIT_CANON.items():
+        if m.group(group_name) is not None:
+            return canon
+    return None
+
+
+def extract_measurements(text: str, lang: str = "en", *, _masked: str | None = None) -> list[str]:
+    """Canonical value+unit pairs ('500 mg', '10 workday', '-18 °c').
+
+    Catches medical dosage unit swaps (mg <-> ml, mcg <-> mg), legal deadline
+    shifts (business days <-> calendar days, hours <-> days), and temperature
+    scale flips (°C <-> °F). Also resolves spelled-out numbers directly followed
+    by a unit ('двадцати пяти дней' -> '25 day', 'ten business days' -> '10 workday').
+    """
+    pack = get_pack(lang)
+    if _masked is None:
+        _, spans = extract_dates(text, lang)
+        masked = _mask(text or "", spans)
+    else:
+        masked = _masked
+
+    out: list[str] = []
+    for m in _MEAS_RE.finditer(masked):
+        unit = _matched_unit(m)
+        if not unit:
+            continue
+        num = _norm_number(m.group("num"))
+        sign = "-" if m.group("sign") else ""
+        out.append(f"{sign}{num} {unit}")
+
+    for value, _count, end_pos in _iter_number_word_runs(masked, pack):
+        if value >= 2:
+            um = _UNIT_HEAD_RE.match(masked, end_pos)
+            if um:
+                unit = _matched_unit(um)
+                if unit:
+                    out.append(f"{value} {unit}")
     return out
 
 
@@ -238,9 +338,11 @@ def inventory(text: str, lang: str = "en") -> dict:
     dates, spans = extract_dates(text, lang)
     masked = _mask(text or "", spans)
     quantities = extract_quantities(masked) + _extract_number_words(masked, pack)
+    measurements = extract_measurements(text, lang, _masked=masked)
     neg_text = _DEADLINE_IDIOM_RE.sub(" ", text or "")
     return {
         "quantities": Counter(quantities),
+        "measurements": Counter(measurements),
         "identifiers": Counter(extract_identifiers(masked)),
         "dates": Counter(dates),
         "negation": len(pack.negation_re.findall(neg_text)),

@@ -19,6 +19,7 @@ from .actions import action_plan
 from .auth import AuthStore
 from .easyread import easy_read
 from .export import document_html
+from .guardrail import guard
 from .ingest import from_text, from_url, ingest_file
 from .llm import get_check_provider, get_provider
 from .pipeline import simplify_structured, simplify_text
@@ -55,6 +56,23 @@ def _fmt(v) -> str:
 
 def cmd_plan(args) -> int:
     print(json.dumps(action_plan(_read_input(args), args.lang), ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_guard(args) -> int:
+    source = args.source if args.source is not None else ingest_file(args.source_file).text
+    output = args.output if args.output is not None else ingest_file(args.output_file).text
+    res = guard(source, output, lang=args.lang, strict=args.strict)
+    if args.json:
+        print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(f"Verdict: {res.verdict.upper()} (action={res.action}, findings={len(res.findings)})")
+        for f in res.findings:
+            print(f"  [{f.severity.upper()}] {f.code}: {f.detail}")
+    if res.verdict == "fail":
+        return 2
+    if res.verdict == "review" and args.fail_on_review:
+        return 1
     return 0
 
 
@@ -100,6 +118,10 @@ def cmd_simplify(args) -> int:
             print("  Dropped numbers:", ", ".join(fr.dropped_quantities))
         if fr.invented_quantities:
             print("  Invented numbers:", ", ".join(fr.invented_quantities))
+        if fr.dropped_measurements:
+            print("  Dropped measurements:", ", ".join(fr.dropped_measurements))
+        if fr.invented_measurements:
+            print("  Invented measurements:", ", ".join(fr.invented_measurements))
         if fr.dropped_dates:
             print("  Dropped dates:", ", ".join(fr.dropped_dates))
         if fr.invented_dates:
@@ -319,6 +341,21 @@ def main(argv=None) -> int:
     _add_io_args(plan)
     plan.add_argument("--lang", default="en", choices=["en", "ru"])
     plan.set_defaults(func=cmd_plan)
+
+    gd = sub.add_parser("guard", help="Deterministic faithfulness guardrail (CI-friendly exit codes)")
+    gsrc = gd.add_mutually_exclusive_group(required=True)
+    gsrc.add_argument("--source", help="Source text")
+    gsrc.add_argument("--source-file", help="Read source text/PDF/DOCX/HTML from file")
+    gout = gd.add_mutually_exclusive_group(required=True)
+    gout.add_argument("--output", help="Rewritten/simplified text")
+    gout.add_argument("--output-file", help="Read rewritten text/PDF/DOCX/HTML from file")
+    gd.add_argument("--lang", default="en", help="Language pack (en, ru, es, de, fr)")
+    gd.add_argument("--strict", action="store_true",
+                    help="Escalate lost negations and relation changes to fail/block")
+    gd.add_argument("--fail-on-review", action="store_true",
+                    help="Return exit code 1 when verdict is review (fail always returns 2)")
+    gd.add_argument("--json", action="store_true", help="Machine-readable JSON output")
+    gd.set_defaults(func=cmd_guard)
 
     sc = sub.add_parser("score", help="Show readability metrics only")
     _add_io_args(sc)

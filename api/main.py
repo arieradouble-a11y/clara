@@ -69,6 +69,13 @@ class VerifyRequest(BaseModel):
     lang: str = "en"
 
 
+class GuardRequest(BaseModel):
+    source: str
+    output: str
+    lang: str = "en"
+    strict: bool = False
+
+
 class ActionPlanRequest(BaseModel):
     text: str
     lang: str = "en"
@@ -177,6 +184,11 @@ def relations_endpoint(req: VerifyRequest) -> dict:
 @app.post("/verify")
 def verify_endpoint(req: VerifyRequest) -> dict:
     return _svc.verify(req.model_dump())
+
+
+@app.post("/guard")
+def guard_endpoint(req: GuardRequest) -> dict:
+    return _svc.guard(req.model_dump())
 
 
 @app.post("/easyread")

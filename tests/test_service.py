@@ -98,3 +98,10 @@ def test_consistent_error_shape_and_document_export(server_call, monkeypatch):
 
     status, html, _ = server_call("/export", {"kind": "text", "text": "Hello", "title": "Doc"})
     assert status == 200 and "<h1>Doc</h1>" in html
+
+    status, g, _ = server_call(
+        "/guard",
+        {"source": "Give 5 mg.", "output": "Give 5 ml.", "lang": "en"},
+    )
+    assert status == 200 and g["verdict"] == "fail" and g["action"] == "block"
+    assert any(f["code"] == "unit_mismatch" for f in g["findings"])

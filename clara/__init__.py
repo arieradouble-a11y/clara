@@ -9,6 +9,7 @@ Public API:
 from .easyread import EasyReadResult, easy_read
 from .export import document_html, document_pdf
 from .facts import inventory
+from .guardrail import Finding, GuardedSimplifyResult, GuardResult, guard, guarded_simplify
 from .ingest import IngestResult, from_url, ingest_file
 from .pipeline import SimplifyResult, simplify_text
 from .readability import Readability, analyze
@@ -26,6 +27,11 @@ __all__ = [
     "Readability",
     "verify",
     "FaithfulnessReport",
+    "guard",
+    "guarded_simplify",
+    "Finding",
+    "GuardResult",
+    "GuardedSimplifyResult",
     "semantic_check",
     "SemanticReport",
     "document_html",

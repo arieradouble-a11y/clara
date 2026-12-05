@@ -249,7 +249,7 @@ def check_relations(source: str, output: str, lang: str = "en") -> dict:
         # Include fact association for values beyond explicit currency amounts.
         src_facts = inventory(original["evidence"]["text"], lang)
         out_facts = inventory(rewrite["evidence"]["text"], lang)
-        if any(src_facts[k] != out_facts[k] for k in ("quantities", "dates", "identifiers")):
+        if any(src_facts[k] != out_facts[k] for k in ("quantities", "measurements", "dates", "identifiers")):
             changed.append("facts")
         if changed:
             issues.append({

@@ -63,6 +63,8 @@ def run_benchmark(corpus_path: Path = DEFAULT_CORPUS) -> dict:
                 "category": c["category"],
                 "dropped_q": r.dropped_quantities,
                 "invented_q": r.invented_quantities,
+                "dropped_m": r.dropped_measurements,
+                "invented_m": r.invented_measurements,
                 "dropped_d": r.dropped_dates,
                 "invented_d": r.invented_dates,
                 "dropped_id": r.dropped_identifiers,
@@ -114,6 +116,8 @@ def _print_report(res: dict) -> None:
             print(f"  [{f['kind']}] {f['id']} ({f['lang']}/{f['category']})")
             if f["dropped_q"] or f["invented_q"]:
                 print(f"       qty: dropped={f['dropped_q']} invented={f['invented_q']}")
+            if f["dropped_m"] or f["invented_m"]:
+                print(f"       units: dropped={f['dropped_m']} invented={f['invented_m']}")
             if f["dropped_d"] or f["invented_d"]:
                 print(f"       dates: dropped={f['dropped_d']} invented={f['invented_d']}")
             if f["dropped_id"] or f["invented_id"]:

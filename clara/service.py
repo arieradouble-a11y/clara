@@ -25,6 +25,7 @@ from .board import board
 from .docview import to_document
 from .easyread import ask, easy_read
 from .export import document_html, document_pdf
+from .guardrail import guard
 from .ingest import from_url, ingest_bytes
 from .llm import get_check_provider, get_provider
 from .pictograms import get_symbol_provider
@@ -147,6 +148,12 @@ class ClaraService:
             "source_readability": readability_dict(analyze(source, lang)),
             "output_readability": readability_dict(analyze(output, lang)),
         }
+
+    def guard(self, data: dict) -> dict:
+        source, output = data.get("source", ""), data.get("output", "")
+        lang = data.get("lang", "en")
+        strict = bool(data.get("strict", False))
+        return guard(source, output, lang=lang, strict=strict).to_dict()
 
     def action_plan(self, data: dict) -> dict:
         try:

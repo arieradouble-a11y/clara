@@ -35,6 +35,7 @@ _STATELESS_ROUTES = {
     "/simplify": _svc.simplify,
     "/simplify_structured": _svc.simplify_structured,
     "/verify": _svc.verify,
+    "/guard": _svc.guard,
     "/action-plan": _svc.action_plan,
     "/relations": _svc.relations,
     "/easyread": _svc.easyread,

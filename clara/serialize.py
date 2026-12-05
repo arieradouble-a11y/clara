@@ -24,6 +24,8 @@ def faithfulness_dict(fr: FaithfulnessReport) -> dict:
         "ok": fr.ok,
         "dropped_quantities": fr.dropped_quantities,
         "invented_quantities": fr.invented_quantities,
+        "dropped_measurements": fr.dropped_measurements,
+        "invented_measurements": fr.invented_measurements,
         "dropped_dates": fr.dropped_dates,
         "invented_dates": fr.invented_dates,
         "dropped_identifiers": fr.dropped_identifiers,
