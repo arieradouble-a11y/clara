@@ -9,65 +9,42 @@ Endpoints:
     POST /verify      {"source": "...", "output": "..."}         (no LLM, offline)
     GET  /health
 
-For a zero-dependency dev server, see web/serve.py instead.
+All shared endpoint logic lives in `clara.service.ClaraService` so this FastAPI
+app and the zero-dependency dev server (`web/serve.py`) never drift.
 """
 from __future__ import annotations
 
-import base64
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from clara.auth import (
-    AuthStore,
-    RateLimitedError,
-    auth_enabled,
-    bearer_token,
-    can_approve,
-    is_admin,
-)
-from clara.board import board
-from clara.docview import to_document
-from clara.easyread import ask, easy_read
-from clara.export import document_html, document_pdf
 from clara.i18n import ui_strings
-from clara.ingest import from_url, ingest_bytes
-from clara.llm import get_check_provider, get_provider
-from clara.pictograms import get_symbol_provider
-from clara.pipeline import simplify_structured, simplify_text
 from clara.proxy import completion_response, models_response, proxy_chat, stream_events
-from clara.readability import analyze
-from clara.review import ReviewStore
-from clara.semantic import semantic_check
-from clara.serialize import (
-    easyread_dict,
-    faithfulness_dict,
-    readability_dict,
-    result_dict,
-    semantic_dict,
-    structured_dict,
-)
-from clara.structure import block_dict, block_from_dict
-from clara.verify import verify
+from clara.service import ClaraService, ServiceError
 
 app = FastAPI(title="Clara", description="Verified plain-language rewriting.")
 
 _INDEX = Path(__file__).resolve().parent.parent / "web" / "index.html"
-_reviews = ReviewStore()
-_auth = AuthStore()
+_svc = ClaraService()
+_reviews = _svc.reviews
+_auth = _svc.auth
 
 
-def current_user(authorization: str | None = Header(default=None)) -> dict | None:
-    """Resolve the caller. When auth is off, returns None (endpoints run
-    anonymously). When on, a valid bearer token is required or it's a 401."""
-    if not auth_enabled():
-        return None
-    user = _auth.user_for_token(bearer_token(authorization))
-    if not user:
-        raise HTTPException(status_code=401, detail="Authentication required")
-    return user
+@app.exception_handler(ServiceError)
+def _handle_service_error(_request: Request, exc: ServiceError) -> JSONResponse:
+    return JSONResponse({"error": exc.message}, status_code=exc.status, headers=exc.headers)
+
+
+def require_api_access(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None),
+) -> None:
+    """Enforce optional CLARA_API_KEY and CLARA_RATE_LIMIT_RPM on LLM/ingest endpoints."""
+    client_ip = request.client.host if request.client else "unknown"
+    _svc.check_api_access(client_ip=client_ip, authorization=authorization, x_api_key=x_api_key)
 
 
 class SimplifyRequest(BaseModel):
@@ -79,7 +56,7 @@ class SimplifyRequest(BaseModel):
 
 
 class StructuredSimplifyRequest(BaseModel):
-    blocks: list[dict]            # from /ingest — headings, list items, paragraphs
+    blocks: list[dict]
     level: str = "plain"
     grade: int | None = None
     lang: str = "en"
@@ -92,11 +69,16 @@ class VerifyRequest(BaseModel):
     lang: str = "en"
 
 
+class ActionPlanRequest(BaseModel):
+    text: str
+    lang: str = "en"
+
+
 class EasyReadRequest(BaseModel):
     text: str
     lang: str = "en"
     provider: str | None = None
-    symbols: str | None = None         # symbol set: "arasaac" | "mulberry"
+    symbols: str | None = None
 
 
 class SymbolSearchRequest(BaseModel):
@@ -107,7 +89,7 @@ class SymbolSearchRequest(BaseModel):
 
 
 class AskRequest(BaseModel):
-    text: str                          # the composed (possibly telegraphic) question
+    text: str
     lang: str = "en"
     provider: str | None = None
     symbols: str | None = None
@@ -117,28 +99,28 @@ class SemanticRequest(BaseModel):
     source: str
     output: str
     lang: str = "en"
-    provider: str | None = None        # falls back to CLARA_CHECK_PROVIDER / default
+    provider: str | None = None
 
 
 class ExportRequest(BaseModel):
-    format: str = "html"          # "html" | "pdf"
-    kind: str = "text"            # "text" | "easyread" | "structured" | "document"
+    format: str = "html"
+    kind: str = "text"
     title: str = "Plain-language document"
     lang: str = "en"
     text: str | None = None
     lines: list[dict] | None = None
-    blocks: list[dict] | None = None   # for kind="structured" and kind="document"
+    blocks: list[dict] | None = None
     footer: str | None = None
-    embed_images: bool = False    # inline pictograms as data URIs (offline)
-    toc: bool = True              # kind="document": generate a table of contents
+    embed_images: bool = False
+    toc: bool = True
     toc_label: str = "Contents"
     code_label: str = "Code"
 
 
 class DocumentRequest(BaseModel):
-    text: str = ""                # markdown (an LLM answer, a fetched page, a draft)
+    text: str = ""
     title: str | None = None
-    toc_label: str = "Contents"   # both labels are UI chrome, so the caller localises them
+    toc_label: str = "Contents"
     code_label: str = "Code"
 
 
@@ -146,8 +128,15 @@ class IngestRequest(BaseModel):
     url: str | None = None
     filename: str | None = None
     content_b64: str | None = None
-    ocr: str = "auto"             # scanned-PDF OCR: "auto" | "force" | "off"
+    ocr: str = "auto"
 
+
+class Credentials(BaseModel):
+    username: str
+    password: str
+
+
+# --- UI & static pages --------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
@@ -156,249 +145,153 @@ def index() -> str:
     return "<h1>Clara</h1><p>Reference UI not found. See web/index.html.</p>"
 
 
+@app.get("/plan", response_class=HTMLResponse)
+def plan_page() -> str:
+    return _INDEX.with_name("plan.html").read_text(encoding="utf-8")
+
+
+# --- Engine endpoints ---------------------------------------------------------
+
 @app.post("/simplify")
-def simplify_endpoint(req: SimplifyRequest) -> dict:
-    provider = get_provider(req.provider) if req.provider else None
-    res = simplify_text(req.text, level=req.level, grade=req.grade, lang=req.lang, provider=provider)
-    return result_dict(res)
+def simplify_endpoint(req: SimplifyRequest, _access: None = Depends(require_api_access)) -> dict:
+    return _svc.simplify(req.model_dump())
 
 
 @app.post("/simplify_structured")
-def simplify_structured_endpoint(req: StructuredSimplifyRequest) -> dict:
-    provider = get_provider(req.provider) if req.provider else None
-    blocks = [block_from_dict(b) for b in req.blocks]
-    res = simplify_structured(blocks, level=req.level, grade=req.grade, lang=req.lang, provider=provider)
-    return structured_dict(res)
+def simplify_structured_endpoint(
+    req: StructuredSimplifyRequest, _access: None = Depends(require_api_access)
+) -> dict:
+    return _svc.simplify_structured(req.model_dump())
+
+
+@app.post("/action-plan")
+def action_plan_endpoint(req: ActionPlanRequest) -> dict:
+    return _svc.action_plan(req.model_dump())
+
+
+@app.post("/relations")
+def relations_endpoint(req: VerifyRequest) -> dict:
+    return _svc.relations(req.model_dump())
 
 
 @app.post("/verify")
 def verify_endpoint(req: VerifyRequest) -> dict:
-    return {
-        "faithfulness": faithfulness_dict(verify(req.source, req.output, lang=req.lang)),
-        "source_readability": readability_dict(analyze(req.source, req.lang)),
-        "output_readability": readability_dict(analyze(req.output, req.lang)),
-    }
+    return _svc.verify(req.model_dump())
 
 
 @app.post("/easyread")
-def easyread_endpoint(req: EasyReadRequest) -> dict:
-    provider = get_provider(req.provider) if req.provider else None
-    return easyread_dict(easy_read(req.text, provider=provider, lang=req.lang, symbols=req.symbols))
+def easyread_endpoint(req: EasyReadRequest, _access: None = Depends(require_api_access)) -> dict:
+    return _svc.easyread(req.model_dump())
 
 
 @app.get("/board")
 def board_endpoint(lang: str = "en", symbols: str | None = None) -> dict:
-    """The AAC-style symbol board for composing a question by tapping pictures."""
-    return board(lang=lang, symbols=symbols)
+    return _svc.board(lang=lang, symbols=symbols)
 
 
 @app.post("/ask")
-def ask_endpoint(req: AskRequest) -> dict:
-    """Answer a board-composed question; the answer comes back as Easy Read
-    lines with pictograms, plus the faithfulness report."""
-    provider = get_provider(req.provider) if req.provider else None
-    res = ask(req.text, provider=provider, lang=req.lang, symbols=req.symbols)
-    d = easyread_dict(res)
-    d["question"] = req.text
-    return d
+def ask_endpoint(req: AskRequest, _access: None = Depends(require_api_access)) -> dict:
+    return _svc.ask(req.model_dump())
 
 
 @app.post("/pictograms/search")
 def pictogram_search_endpoint(req: SymbolSearchRequest) -> dict:
-    """Alternative symbols for a keyword, so a reviewer can pick a better picture."""
-    provider = get_symbol_provider(req.symbols)
-    hits = provider.search(req.keyword, lang=req.lang, limit=req.limit)
-    return {
-        "provider": provider.name,
-        "results": [{"id": s.id, "keyword": s.label, "image_url": s.image_url} for s in hits],
-    }
+    return _svc.pictogram_search(req.model_dump())
 
 
 @app.post("/semantic")
-def semantic_endpoint(req: SemanticRequest) -> dict:
-    # The check runs on an independent grader by default (CLARA_CHECK_PROVIDER),
-    # so a model never grades its own rewrite; an explicit provider overrides it.
-    provider = get_check_provider(req.provider)
-    return semantic_dict(semantic_check(req.source, req.output, provider=provider, lang=req.lang))
+def semantic_endpoint(req: SemanticRequest, _access: None = Depends(require_api_access)) -> dict:
+    return _svc.semantic(req.model_dump())
 
 
 @app.post("/ingest")
-def ingest_endpoint(req: IngestRequest):
-    try:
-        if req.url:
-            res = from_url(req.url)
-        elif req.content_b64 is not None:
-            res = ingest_bytes(req.filename or "file.txt", base64.b64decode(req.content_b64), ocr=req.ocr)
-        else:
-            return JSONResponse({"error": "Provide a url or a file."}, status_code=400)
-    except RuntimeError as e:
-        return JSONResponse({"error": str(e)}, status_code=501)
-    except Exception as e:
-        return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=400)
-    return {"text": res.text, "title": res.title, "kind": res.kind,
-            "ocr_applied": res.ocr_applied, "blocks": [block_dict(b) for b in res.blocks]}
+def ingest_endpoint(req: IngestRequest, _access: None = Depends(require_api_access)) -> dict:
+    return _svc.ingest(req.model_dump())
 
 
 @app.post("/document")
 def document_endpoint(req: DocumentRequest) -> dict:
-    """Re-shape an answer into a navigable document. Changes no words.
-
-    The evidence for this is stronger than for anything else Clara does: against
-    a chat transcript, a document with real headings and a table of contents
-    measurably improves what blind readers retain. It is also the one transform
-    that cannot introduce an error, because it does not rewrite anything — so it
-    needs no faithfulness report.
-    """
-    doc = to_document(req.text or "", title=req.title, toc_label=req.toc_label,
-                      code_label=req.code_label)
-    return {"html": doc["html"], "outline": doc["outline"],
-            "blocks": [block_dict(b) for b in doc["blocks"]]}
+    return _svc.document(req.model_dump())
 
 
 @app.post("/export")
-def export_endpoint(req: ExportRequest):
-    doc = document_html(title=req.title, lang=req.lang, kind=req.kind,
-                        text=req.text, lines=req.lines, blocks=req.blocks, footer=req.footer,
-                        embed_images=req.embed_images, toc=req.toc, toc_label=req.toc_label,
-                        code_label=req.code_label)
-    if req.format == "pdf":
-        try:
-            pdf = document_pdf(doc)
-        except RuntimeError as e:
-            return JSONResponse({"error": str(e)}, status_code=501)
-        return Response(pdf, media_type="application/pdf",
-                        headers={"Content-Disposition": 'attachment; filename="clara.pdf"'})
-    return Response(doc, media_type="text/html; charset=utf-8",
-                    headers={"Content-Disposition": 'attachment; filename="clara.html"'})
+def export_endpoint(req: ExportRequest) -> Response:
+    out = _svc.export(req.model_dump())
+    return Response(
+        out.body,
+        media_type=out.content_type,
+        headers={"Content-Disposition": f'attachment; filename="{out.filename}"'},
+    )
 
 
-class Credentials(BaseModel):
-    username: str
-    password: str
-
+# --- Auth endpoints -----------------------------------------------------------
 
 @app.get("/auth/status")
 def auth_status(authorization: str | None = Header(default=None)) -> dict:
-    user = _auth.user_for_token(bearer_token(authorization)) if auth_enabled() else None
-    return {"enabled": auth_enabled(), "users": _auth.count_users(), "user": user}
+    return _svc.auth_status(authorization)
 
 
 @app.post("/auth/register")
-def auth_register(req: Credentials):
-    if not auth_enabled():
-        return JSONResponse({"error": "Authentication is not enabled."}, status_code=400)
-    if _auth.count_users() > 0:
-        return JSONResponse({"error": "Registration is closed. Ask an admin to add your account."},
-                            status_code=403)
-    try:
-        _auth.create_user(req.username, req.password)  # first user bootstraps admin
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    return _auth.login(req.username, req.password)
+def auth_register(req: Credentials) -> dict:
+    return _svc.auth_register(req.username, req.password)
 
 
 @app.post("/auth/login")
-def auth_login(req: Credentials):
-    if not auth_enabled():
-        return JSONResponse({"error": "Authentication is not enabled."}, status_code=400)
-    try:
-        result = _auth.login(req.username, req.password)
-    except RateLimitedError as e:
-        return JSONResponse({"error": str(e)}, status_code=429,
-                            headers={"Retry-After": str(e.retry_after)})
-    return result or JSONResponse({"error": "Invalid username or password."}, status_code=401)
+def auth_login(req: Credentials) -> dict:
+    return _svc.auth_login(req.username, req.password)
 
 
 @app.post("/auth/users")
-def auth_users(user: dict | None = Depends(current_user)):
-    """List users so an admin can assign a validator. Admin-only when auth is on."""
-    if auth_enabled() and not is_admin(user):
-        return JSONResponse({"error": "Admin only."}, status_code=403)
-    return {"users": _auth.list_users()}
+def auth_users(authorization: str | None = Header(default=None)) -> dict:
+    return _svc.auth_users(authorization)
 
 
 @app.post("/auth/logout")
 def auth_logout(authorization: str | None = Header(default=None)) -> dict:
-    _auth.logout(bearer_token(authorization))
-    return {"ok": True}
+    return _svc.auth_logout(authorization)
 
+
+# --- Review workflow endpoints ------------------------------------------------
 
 @app.post("/reviews/create")
-def reviews_create(payload: dict, user: dict | None = Depends(current_user)):
-    try:
-        return _reviews.create_review(
-            title=payload.get("title", "Untitled"), source=payload.get("source", ""),
-            output=payload.get("output", ""), lang=payload.get("lang", "en"),
-            level=payload.get("level", "plain"), kind=payload.get("kind", "text"),
-            meta=payload.get("meta"), faithful=payload.get("faithful"),
-            status=payload.get("status", "in_review"),
-            created_by=user["id"] if user else None,
-            created_by_name=user["username"] if user else payload.get("created_by_name"))
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+def reviews_create(payload: dict, authorization: str | None = Header(default=None)) -> dict:
+    return _svc.reviews_create(payload, authorization)
 
 
 @app.post("/reviews/list")
-def reviews_list(payload: dict, user: dict | None = Depends(current_user)):
-    return {"reviews": _reviews.list_reviews(status=payload.get("status"))}
+def reviews_list(payload: dict, authorization: str | None = Header(default=None)) -> dict:
+    return _svc.reviews_list(payload, authorization)
 
 
 @app.post("/reviews/get")
-def reviews_get(payload: dict, user: dict | None = Depends(current_user)):
-    return _reviews.get_review(payload.get("id")) or JSONResponse({"error": "not found"}, status_code=404)
+def reviews_get(payload: dict, authorization: str | None = Header(default=None)) -> dict:
+    return _svc.reviews_get(payload, authorization)
 
 
 @app.post("/reviews/comment")
-def reviews_comment(payload: dict, user: dict | None = Depends(current_user)):
-    author = user["username"] if user else payload.get("author")
-    r = _reviews.add_comment(payload.get("id"), author, payload.get("body", ""))
-    return r or JSONResponse({"error": "not found"}, status_code=404)
-
-
-_APPROVAL_STATUSES = {"approved", "rejected"}
+def reviews_comment(payload: dict, authorization: str | None = Header(default=None)) -> dict:
+    return _svc.reviews_comment(payload, authorization)
 
 
 @app.post("/reviews/status")
-def reviews_status(payload: dict, user: dict | None = Depends(current_user)):
-    status = payload.get("status")
-    current = _reviews.get_review(payload.get("id"))
-    if not current:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    # Approve/reject is a sign-off: only an admin or the assigned validator.
-    if status in _APPROVAL_STATUSES and not can_approve(user, current.get("assignee_id")):
-        return JSONResponse({"error": "Only an admin or the assigned validator can approve or reject."},
-                            status_code=403)
-    try:
-        r = _reviews.set_status(payload.get("id"), status)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    return r or JSONResponse({"error": "not found"}, status_code=404)
+def reviews_status(payload: dict, authorization: str | None = Header(default=None)) -> dict:
+    return _svc.reviews_status(payload, authorization)
 
 
 @app.post("/reviews/assign")
-def reviews_assign(payload: dict, user: dict | None = Depends(current_user)):
-    """Assign a validator to a review. Admin-only when auth is on."""
-    if auth_enabled() and not is_admin(user):
-        return JSONResponse({"error": "Only an admin can assign reviews."}, status_code=403)
-    r = _reviews.assign_review(payload.get("id"), payload.get("assignee_id"),
-                               payload.get("assignee_name"))
-    return r or JSONResponse({"error": "not found"}, status_code=404)
+def reviews_assign(payload: dict, authorization: str | None = Header(default=None)) -> dict:
+    return _svc.reviews_assign(payload, authorization)
 
 
 @app.post("/reviews/revision")
-def reviews_revision(payload: dict, user: dict | None = Depends(current_user)):
-    r = _reviews.add_revision(payload.get("id"), payload.get("output", ""),
-                              note=payload.get("note"), faithful=payload.get("faithful"))
-    return r or JSONResponse({"error": "not found"}, status_code=404)
+def reviews_revision(payload: dict, authorization: str | None = Header(default=None)) -> dict:
+    return _svc.reviews_revision(payload, authorization)
 
 
-# --- OpenAI-compatible accessibility proxy (clara-proxy) -----------------------
-# Any OpenAI-compatible chat client can point its base URL at /v1: the upstream
-# answer is simplified to the chosen reading level and fact-checked before the
-# person sees it. See clara/proxy.py for the design and the honest costs.
+# --- OpenAI-compatible accessibility proxy (clara-proxy) ----------------------
 
 @app.post("/v1/chat/completions")
-def openai_chat_completions(payload: dict):
+def openai_chat_completions(payload: dict, _access: None = Depends(require_api_access)):
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages:
         return JSONResponse({"error": {"message": "'messages' must be a non-empty list.",
