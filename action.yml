@@ -1,0 +1,96 @@
+name: "Clara Guard — Deterministic Rewrite Verifier"
+description: "Verify plain-language rewrites and summaries offline for dropped numbers, dates, units, identifiers, negations, and actor-fact swaps."
+author: "Clara contributors"
+
+branding:
+  icon: "shield"
+  color: "teal"
+
+inputs:
+  source-file:
+    description: "Path to the original source document (TXT, MD, HTML, PDF, DOCX)."
+    required: true
+  output-file:
+    description: "Path to the simplified/rewritten document to verify."
+    required: true
+  lang:
+    description: "Language pack: en, ru, es, de, fr."
+    required: false
+    default: "en"
+  strict:
+    description: "Escalate lost negations and actor-fact relation changes to fail/block."
+    required: false
+    default: "false"
+  fail-on-review:
+    description: "Fail the step (exit 1) when verdict is review (fail always exits 2)."
+    required: false
+    default: "false"
+  python-version:
+    description: "Python version to install Clara with."
+    required: false
+    default: "3.12"
+
+outputs:
+  verdict:
+    description: "Guardrail verdict: pass | review | fail"
+    value: ${{ steps.guard.outputs.verdict }}
+  action:
+    description: "Recommended pipeline action: allow | review | block"
+    value: ${{ steps.guard.outputs.action }}
+  findings-count:
+    description: "Total number of findings reported by clara guard."
+    value: ${{ steps.guard.outputs.findings_count }}
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install Clara
+      shell: bash
+      run: python -m pip install --quiet "${{ github.action_path }}"
+
+    - name: Run Clara Guard
+      id: guard
+      shell: bash
+      env:
+        CLARA_SOURCE: ${{ inputs.source-file }}
+        CLARA_OUTPUT: ${{ inputs.output-file }}
+        CLARA_LANG: ${{ inputs.lang }}
+        CLARA_STRICT: ${{ inputs.strict }}
+        CLARA_FAIL_ON_REVIEW: ${{ inputs.fail-on-review }}
+      run: |
+        ARGS=(guard --source-file "$CLARA_SOURCE" --output-file "$CLARA_OUTPUT" --lang "$CLARA_LANG" --json)
+        if [ "$CLARA_STRICT" = "true" ]; then ARGS+=(--strict); fi
+        if [ "$CLARA_FAIL_ON_REVIEW" = "true" ]; then ARGS+=(--fail-on-review); fi
+
+        set +e
+        REPORT=$(clara "${ARGS[@]}")
+        RC=$?
+        set -e
+
+        echo "$REPORT"
+        python - "$REPORT" <<'PY'
+        import json, os, sys
+        data = json.loads(sys.argv[1])
+        verdict = data["verdict"]
+        action = data["action"]
+        findings = data["findings"]
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            out.write(f"verdict={verdict}\n")
+            out.write(f"action={action}\n")
+            out.write(f"findings_count={len(findings)}\n")
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as s:
+                s.write(f"### Clara Guard: `{verdict.upper()}` (`{action}`)\n\n")
+                if not findings:
+                    s.write("No factual drift detected.\n")
+                else:
+                    s.write("| Severity | Code | Detail |\n|---|---|---|\n")
+                    for f in findings:
+                        s.write(f"| `{f['severity']}` | `{f['code']}` | {f['detail']} |\n")
+        PY
+        exit $RC

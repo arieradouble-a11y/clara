@@ -1,0 +1,70 @@
+name: Release npm (@clara-a11y)
+
+# Publishes `@clara-a11y/core` and `@clara-a11y/react` to npm on `npm-v*` tags,
+# or runs a dry-run check via manual workflow_dispatch.
+# Configure an `NPM_TOKEN` repository secret (Automation token) before pushing
+# a release tag.
+on:
+  push:
+    tags: ["npm-v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run only (npm pack + publish --dry-run)"
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  publish-npm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write        # enables npm provenance attestations
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Build and test @clara-a11y/core
+        working-directory: packages/clara-a11y
+        run: npm ci && npm test
+
+      - name: Build and test @clara-a11y/react
+        working-directory: packages/clara-a11y-react
+        run: npm ci && npm test
+
+      - name: Resolve workspace dependency for publishing @clara-a11y/react
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const core = JSON.parse(fs.readFileSync("packages/clara-a11y/package.json", "utf8"));
+            const reactPath = "packages/clara-a11y-react/package.json";
+            const react = JSON.parse(fs.readFileSync(reactPath, "utf8"));
+            react.dependencies["@clara-a11y/core"] = "^" + core.version;
+            fs.writeFileSync(reactPath, JSON.stringify(react, null, 2) + "\n");
+          '
+
+      - name: Publish @clara-a11y/core
+        working-directory: packages/clara-a11y
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            npm publish --access public --dry-run
+          else
+            npm publish --access public --provenance
+          fi
+
+      - name: Publish @clara-a11y/react
+        working-directory: packages/clara-a11y-react
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            npm publish --access public --dry-run
+          else
+            npm publish --access public --provenance
+          fi

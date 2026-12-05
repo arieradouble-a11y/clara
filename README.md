@@ -152,6 +152,18 @@ clara guard --source-file notice.txt --output-file draft.txt --lang ru --strict 
 py scripts/eval_benchmark.py       # 65-case offline RU/EN/DE/ES benchmark
 ```
 
+Or drop it straight into GitHub Actions (see [`action.yml`](action.yml) and
+[`docs/releasing.md`](docs/releasing.md)):
+
+```yaml
+- uses: arieradouble-a11y/clara@main
+  with:
+    source-file: docs/original.txt
+    output-file: docs/plain.txt
+    lang: ru
+    strict: true
+```
+
 ### Local PII & requisite redaction (`redact` / `private_simplify`)
 
 Keep personal data and financial requisites off cloud LLMs — and guarantee the

@@ -10,6 +10,40 @@ import package and CLI command stay `clara`.
 ## [Unreleased]
 
 ### Added
+- **Deterministic guardrail & self-healing simplify (`clara/guardrail.py`):**
+  `guard()` with structured `Finding` codes (`unit_mismatch`, `dropped_quantity`,
+  `dropped_date`, `relation_changed`, `negation_loss`, …), `pass`/`review`/`fail`
+  verdicts, `strict=True` mode, `guarded_simplify()` targeted repair loop,
+  `POST /guard`, and CI-friendly `clara guard` (exit codes `0`/`1`/`2`).
+- **Multilingual unit & measurement verification:** detects medical dosage swaps
+  (`mg`↔`ml`, `mcg`↔`mg`), legal deadline shifts (`business days`↔`calendar days`,
+  `hours`↔`days`), and temperature flips (`°C`↔`°F`), plus RU/EU decimal commas,
+  trailing currencies, Cyrillic/hyphenated IDs (`Форма 27А`, `145-ФЗ`), negative
+  numbers, and oblique Russian number words. Guarded by a 65-case offline
+  benchmark (`scripts/eval_benchmark.py`, `eval/benchmark.json`).
+- **Local PII & requisite redaction (`clara/pii.py`):** offline `redact()`,
+  `restore()`, `private_simplify()`, `POST /redact`, and `clara redact` covering
+  email, phone, Luhn-checked cards, mod-97 IBANs, RU INN/KPP/BIK/OGRN/SNILS/
+  passport/20-digit accounts, and US SSNs.
+- **TypeScript/npm packages (`@clara-a11y/core` & `@clara-a11y/react`):**
+  zero-runtime-dependency TypeScript port of `delivery` + `docview`,
+  `LiveDeliveryController`, React `useAccessibleDelivery` hook &
+  `<AccessibleAnswer />` component, cross-language byte-for-byte parity tests
+  (`tests/test_a11y_parity.py`), and a zero-backend interactive demo
+  (`docs/demo/index.html`) with GitHub Pages deployment.
+- **Browser extension offline Document View:** right-click → "Read as document
+  (Clara, offline)" works on any page without a Clara backend using pure DOM
+  construction (CSP / Trusted Types safe).
+- **Zero-dependency stdio MCP server (`clara mcp`):** exposes `clara_guard`,
+  `clara_redact`, `clara_action_plan`, and `clara_to_document` over JSON-RPC 2.0.
+- **Distribution & CI:** reusable `action.yml` GitHub Action for PR/CI rewrite
+  verification, `.github/workflows/pages.yml`, `.github/workflows/release-npm.yml`,
+  GitHub Release artifact upload in `release.yml`, and `docs/releasing.md`.
+- **Shared service layer & security hardening:** unified `api/main.py` and
+  `web/serve.py` behind `clara/service.py`; blocked SSRF/`file://` in `ingest.py`
+  and PDF export; blocked pictogram cache path traversal; added optional
+  `CLARA_API_KEY` + `CLARA_RATE_LIMIT_RPM`; added LLM HTTP retry/pooling and
+  fixed Next.js proxy query-string forwarding.
 - **Source-linked action plans (RU/EN):** `/plan` on both Python servers and
   Next.js, document upload, exact source passages, honest unrecognized coverage,
   and standalone HTML export. Offline, extractive rules; no model required.

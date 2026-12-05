@@ -45,6 +45,13 @@
     "url": "https://github.com/arieradouble-a11y/clara.git",
     "directory": "packages/clara-a11y"
   },
+  "homepage": "https://github.com/arieradouble-a11y/clara/tree/main/packages/clara-a11y",
+  "bugs": {
+    "url": "https://github.com/arieradouble-a11y/clara/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test test/*.test.mjs",

@@ -26,6 +26,18 @@
     "screen-reader",
     "wcag"
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/arieradouble-a11y/clara.git",
+    "directory": "packages/clara-a11y-react"
+  },
+  "homepage": "https://github.com/arieradouble-a11y/clara/tree/main/packages/clara-a11y-react",
+  "bugs": {
+    "url": "https://github.com/arieradouble-a11y/clara/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "peerDependencies": {
     "react": ">=18.0.0"
   },
