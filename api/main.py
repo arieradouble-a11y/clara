@@ -76,6 +76,11 @@ class GuardRequest(BaseModel):
     strict: bool = False
 
 
+class RedactRequest(BaseModel):
+    text: str
+    include_vault: bool = False
+
+
 class ActionPlanRequest(BaseModel):
     text: str
     lang: str = "en"
@@ -189,6 +194,11 @@ def verify_endpoint(req: VerifyRequest) -> dict:
 @app.post("/guard")
 def guard_endpoint(req: GuardRequest) -> dict:
     return _svc.guard(req.model_dump())
+
+
+@app.post("/redact")
+def redact_endpoint(req: RedactRequest) -> dict:
+    return _svc.redact(req.model_dump())
 
 
 @app.post("/easyread")

@@ -29,6 +29,7 @@ from .guardrail import guard
 from .ingest import from_url, ingest_bytes
 from .llm import get_check_provider, get_provider
 from .pictograms import get_symbol_provider
+from .pii import redact
 from .pipeline import simplify_structured, simplify_text
 from .readability import analyze
 from .review import ReviewStore
@@ -154,6 +155,10 @@ class ClaraService:
         lang = data.get("lang", "en")
         strict = bool(data.get("strict", False))
         return guard(source, output, lang=lang, strict=strict).to_dict()
+
+    def redact(self, data: dict) -> dict:
+        include_vault = bool(data.get("include_vault", False))
+        return redact(data.get("text", "")).to_dict(include_vault=include_vault)
 
     def action_plan(self, data: dict) -> dict:
         try:

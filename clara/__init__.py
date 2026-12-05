@@ -11,6 +11,14 @@ from .export import document_html, document_pdf
 from .facts import inventory
 from .guardrail import Finding, GuardedSimplifyResult, GuardResult, guard, guarded_simplify
 from .ingest import IngestResult, from_url, ingest_file
+from .pii import (
+    PrivateSimplifyResult,
+    RedactionResult,
+    RestoreResult,
+    private_simplify,
+    redact,
+    restore,
+)
 from .pipeline import SimplifyResult, simplify_text
 from .readability import Readability, analyze
 from .semantic import SemanticReport, semantic_check
@@ -32,6 +40,12 @@ __all__ = [
     "Finding",
     "GuardResult",
     "GuardedSimplifyResult",
+    "redact",
+    "restore",
+    "private_simplify",
+    "RedactionResult",
+    "RestoreResult",
+    "PrivateSimplifyResult",
     "semantic_check",
     "SemanticReport",
     "document_html",

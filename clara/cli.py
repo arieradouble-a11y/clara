@@ -22,6 +22,7 @@ from .export import document_html
 from .guardrail import guard
 from .ingest import from_text, from_url, ingest_file
 from .llm import get_check_provider, get_provider
+from .pii import redact
 from .pipeline import simplify_structured, simplify_text
 from .readability import analyze
 from .review import ReviewStore
@@ -57,6 +58,20 @@ def _fmt(v) -> str:
 def cmd_plan(args) -> int:
     print(json.dumps(action_plan(_read_input(args), args.lang), ensure_ascii=False, indent=2))
     return 0
+
+
+def cmd_redact(args) -> int:
+    res = redact(_read_input(args))
+    if args.json:
+        print(json.dumps(res.to_dict(include_vault=args.include_vault), ensure_ascii=False, indent=2))
+    else:
+        print(res.text)
+    return 0
+
+
+def cmd_mcp(_args) -> int:
+    from .mcp_server import serve_stdio
+    return serve_stdio()
 
 
 def cmd_guard(args) -> int:
@@ -341,6 +356,16 @@ def main(argv=None) -> int:
     _add_io_args(plan)
     plan.add_argument("--lang", default="en", choices=["en", "ru"])
     plan.set_defaults(func=cmd_plan)
+
+    rd = sub.add_parser("redact", help="Locally redact PII and financial requisites (offline)")
+    _add_io_args(rd)
+    rd.add_argument("--json", action="store_true", help="Machine-readable JSON output")
+    rd.add_argument("--include-vault", action="store_true",
+                    help="Include original values in JSON vault (use with care)")
+    rd.set_defaults(func=cmd_redact)
+
+    mc = sub.add_parser("mcp", help="Run the zero-dependency Clara MCP server over stdio")
+    mc.set_defaults(func=cmd_mcp)
 
     gd = sub.add_parser("guard", help="Deterministic faithfulness guardrail (CI-friendly exit codes)")
     gsrc = gd.add_mutually_exclusive_group(required=True)
