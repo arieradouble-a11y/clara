@@ -68,3 +68,44 @@ def test_negation_and_obligation_counted():
     assert inv["negation"] >= 1
     assert inv["obligation"] >= 1
     assert inv["condition"] >= 1
+
+
+def test_decimal_commas_and_european_thousands():
+    assert extract_quantities("Ставка 12,5% и 1 250,50 руб.") == ["12.5%", "1250.5"]
+    assert extract_quantities("Rate 12.5% and 1,250.50") == ["12.5%", "1250.5"]
+    assert extract_quantities("Betrag 1.250,50 EUR") == ["€1250.5"]
+    assert extract_quantities("Fee 500.00") == ["500"]
+
+
+def test_trailing_and_leading_currency_match():
+    assert extract_quantities("$500") == extract_quantities("500 USD") == extract_quantities("500$") == ["$500"]
+    assert extract_quantities("₽1 500") == extract_quantities("1 500 ₽") == extract_quantities("1500 RUB") == ["₽1500"]
+    assert extract_quantities("€15,50") == extract_quantities("15,50 €") == ["€15.5"]
+    # Trailing currency must not steal the prefix symbol of the next number.
+    assert extract_quantities("10 $500") == ["10", "$500"]
+
+
+def test_negative_numbers_preserved_without_breaking_ranges():
+    assert extract_quantities("Хранить при -15°C") == ["-15"]
+    assert extract_quantities("Температура −15°C") == ["-15"]
+    assert extract_quantities("Balance -$500") == ["-$500"]
+    assert extract_quantities("Срок 10-20 дней") == ["10", "20"]
+    assert extract_quantities("Штраф - 500 рублей") == ["500"]
+
+
+def test_newlines_do_not_merge_numbers():
+    assert extract_quantities("Пункт 1\n500 рублей") == ["1", "500"]
+
+
+def test_cyrillic_and_hyphenated_identifiers():
+    assert extract_identifiers("Подайте Форму 27А и Приложение 3Б по 145-ФЗ.") == ["27а", "3б", "145-фз"]
+    # Russian lowercase ordinals and hyphenated adjectives are still excluded.
+    for text in ["3-й этап", "5-дневный срок", "2024-го года"]:
+        assert extract_identifiers(text) == [], text
+
+
+def test_russian_declined_number_words():
+    assert "500" in inventory("Штраф до пятисот рублей.", lang="ru")["quantities"]
+    assert "2000" in inventory("Свыше двух тысяч рублей.", lang="ru")["quantities"]
+    assert "25" in inventory("В течение двадцати пяти дней.", lang="ru")["quantities"]
+    assert "350" in inventory("От трёхсот пятидесяти рублей.", lang="ru")["quantities"]

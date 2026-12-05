@@ -43,6 +43,9 @@ class SpanishPack(LanguagePack):
 
     months = _MONTHS
     negation = ["no", "ni", "nunca", "nada", "sin", "tampoco", "jamás"]
+    negation_implicit = ["prohibido", "prohibida", "prohibidos", "prohibidas",
+                         "denegado", "denegada", "rechazado", "imposible",
+                         "excluido", "excluida", "ilegal"]
     obligation = ["debe", "deben", "deberá", "obligatorio", "obligatoria",
                   "necesario", "necesaria", "requiere", "tiene que", "tienen que"]
     condition = ["si", "salvo", "excepto", "a menos que", "siempre que", "en caso de"]

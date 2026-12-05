@@ -41,6 +41,9 @@ class FrenchPack(LanguagePack):
 
     months = _MONTHS
     negation = ["ne", "pas", "non", "ni", "jamais", "sans", "aucun", "aucune", "rien", "nul"]
+    negation_implicit = ["interdit", "interdite", "interdits", "interdites",
+                         "prohibé", "prohibée", "refusé", "refusée",
+                         "impossible", "exclu", "exclue", "illégal", "illégale"]
     obligation = ["doit", "doivent", "devra", "obligatoire", "nécessaire", "requis", "faut"]
     condition = ["si", "sauf", "sinon", "à moins que", "à condition que", "en cas de"]
     stopwords = _STOP

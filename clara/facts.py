@@ -16,11 +16,24 @@ from collections import Counter
 from .lang import get_pack
 
 # Number / money / percent — language-independent (digits). One pass so a value
-# is not counted twice.
+# is not counted twice. Supports:
+#   - optional leading negative sign (-15, −15, -$500) when not part of a range/token
+#   - currency symbol or ISO code before OR after the number ($500, 500 USD, 500 ₽)
+#   - US/EN comma thousands (1,200.50), EU dot thousands (1.200,50), space/NBSP
+#     thousands (1 250,50), and decimal commas or dots (12,5% == 12.5%)
+_CUR_TOK = r"[$€£₽]|\b(?:usd|eur|rub|gbp)\b"
+_PCT_TOK = r"%|\bpercent\b|\bпроцент\w*|\bprozent\w*|\bpor\s+ciento\b|\bpour\s+cent\b|\bpourcent\w*"
 _QTY_RE = re.compile(
-    r"(?P<cur>[$€£₽]|\b(?:usd|eur|rub|gbp)\b)?\s*"
-    r"(?P<num>\d{1,3}(?:[, \s]\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
-    r"\s*(?P<pct>%|\bpercent\b|\bпроцент\w*)?",
+    rf"(?<!\w)(?P<sign>[-−])?"
+    rf"(?:(?P<cur_pre>{_CUR_TOK})[ \t\u00a0\u202f]*)?"
+    rf"(?P<num>"
+    rf"\d{{1,3}}(?:[ \u00a0\u202f]\d{{3}})+(?:[.,]\d+)?"
+    rf"|\d{{1,3}}(?:\.\d{{3}})+,\d+"
+    rf"|\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?(?!\d)"
+    rf"|\d+(?:[.,]\d+)?"
+    rf")"
+    rf"(?:[ \t\u00a0\u202f]*(?P<pct>{_PCT_TOK})"
+    rf"|[ \t\u00a0\u202f]*(?P<cur_post>{_CUR_TOK})(?![ \t\u00a0\u202f]*\d))?",
     re.IGNORECASE,
 )
 
@@ -92,38 +105,69 @@ def _mask(text: str, spans: list[tuple[int, int]]) -> str:
     return "".join(chars)
 
 
+def _norm_number(raw: str) -> str:
+    """Normalize thousands separators and decimal commas/dots into a canonical form.
+
+    Examples: '1,200' -> '1200', '1 250,50' -> '1250.5', '1.250,50' -> '1250.5',
+    '12,5' -> '12.5', '500.00' -> '500'.
+    """
+    s = re.sub(r"[ \u00a0\u202f]", "", raw)
+    if "," in s and "." in s:
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")  # 1.250,50 -> 1250.50
+        else:
+            s = s.replace(",", "")                    # 1,250.50 -> 1250.50
+    elif "," in s:
+        if re.fullmatch(r"\d{1,3}(?:,\d{3})+", s):
+            s = s.replace(",", "")                    # 1,200 -> 1200
+        else:
+            s = s.replace(",", ".")                   # 12,5 -> 12.5
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s
+
+
+def _norm_currency(raw: str) -> str:
+    return (raw.lower()
+            .replace("usd", "$").replace("eur", "€")
+            .replace("gbp", "£").replace("rub", "₽"))
+
+
 def extract_quantities(text: str) -> list[str]:
-    """Canonical quantity tokens: '1200', '50%', '$1200'."""
+    """Canonical quantity tokens: '1200', '12.5%', '$1200', '-15'."""
     out: list[str] = []
     for m in _QTY_RE.finditer(text or ""):
-        num = re.sub(r"[, \s]", "", m.group("num"))
+        num = _norm_number(m.group("num"))
+        sign = "-" if m.group("sign") else ""
+        cur_raw = m.group("cur_pre") or m.group("cur_post")
         if m.group("pct"):
-            out.append(num + "%")
-        elif m.group("cur"):
-            cur = (m.group("cur").lower()
-                   .replace("usd", "$").replace("eur", "€")
-                   .replace("gbp", "£").replace("rub", "₽"))
-            out.append(cur + num)
+            out.append(sign + num + "%")
+        elif cur_raw:
+            out.append(sign + _norm_currency(cur_raw) + num)
         else:
-            out.append(num)
+            out.append(sign + num)
     return out
 
 
 _LETTERS_RE = re.compile(r"[^\W\d_]+", re.UNICODE)  # runs of letters, any language
 
-# Alphanumeric identifiers — "Form 27A", "Section 12B", "Model X1". The number
-# part alone ("27") already survives as a quantity, so a faithful rewrite passes;
-# the danger is a *changed* suffix ("27A" -> "27B") that the number check can't
-# see. We capture the whole token so that difference is caught.
+# Alphanumeric identifiers — "Form 27A", "Форма 27А", "145-ФЗ", "Model X1". The
+# number part alone ("27") already survives as a quantity, so a faithful rewrite
+# passes; the danger is a *changed* suffix ("27A" -> "27B", "27А" -> "27Б") that
+# the number check can't see. We capture the whole token so that difference is caught.
 #
-# Precision matters more than recall for a hard signal, so we require an ASCII
-# uppercase letter next to a digit. That's how official documents actually write
-# identifiers, and it cleanly excludes the tokens a naive rule wrongly grabs:
-# ordinals ("2nd"), formats ("mp3"), and glued units ("5kg", "100km", "24h") —
-# all lowercase. The tradeoff: a lowercase id ("form 27a") is not captured.
-_ID_RE = re.compile(r"\b(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]+\b")
+# Precision matters more than recall for a hard signal, so we require an
+# uppercase Latin or Cyrillic letter alongside a digit. That's how official
+# documents actually write identifiers, and it cleanly excludes the tokens a
+# naive rule wrongly grabs: ordinals ("2nd", "3-й"), formats ("mp3"), and glued
+# units ("5kg", "100km", "24h") — all lowercase.
+_ID_RE = re.compile(
+    r"\b(?=[A-Za-zА-Яа-яЁё0-9-]*[A-Za-zА-Яа-яЁё])"
+    r"(?=[A-Za-zА-Яа-яЁё0-9-]*\d)"
+    r"[A-Za-zА-Яа-яЁё0-9]+(?:-[A-Za-zА-Яа-яЁё0-9]+)*\b"
+)
 _ORDINAL_RE = re.compile(r"^\d+(?:st|nd|rd|th)$", re.IGNORECASE)
-_UPPER_RE = re.compile(r"[A-Z]")
+_UPPER_RE = re.compile(r"[A-ZА-ЯЁ]")
 
 
 def extract_identifiers(text: str) -> list[str]:
@@ -184,17 +228,23 @@ def _extract_number_words(text: str, pack) -> list[str]:
     return out
 
 
+# Deadline idioms like "no later than <date>" / "не позднее <date>" are commonly
+# simplified to "by <date>" / "до <date>" without inverting meaning.
+_DEADLINE_IDIOM_RE = re.compile(r"\b(?:no\s+later\s+than|не\s+позднее)\b", re.IGNORECASE)
+
+
 def inventory(text: str, lang: str = "en") -> dict:
     pack = get_pack(lang)
     dates, spans = extract_dates(text, lang)
     masked = _mask(text or "", spans)
     quantities = extract_quantities(masked) + _extract_number_words(masked, pack)
+    neg_text = _DEADLINE_IDIOM_RE.sub(" ", text or "")
     return {
         "quantities": Counter(quantities),
         "identifiers": Counter(extract_identifiers(masked)),
         "dates": Counter(dates),
-        "negation": len(pack.negation_re.findall(text or "")),
-        "implicit_negation": len(pack.negation_implicit_re.findall(text or "")),
+        "negation": len(pack.negation_re.findall(neg_text)),
+        "implicit_negation": len(pack.negation_implicit_re.findall(neg_text)),
         "obligation": len(pack.obligation_re.findall(text or "")),
         "condition": len(pack.condition_re.findall(text or "")),
     }

@@ -41,6 +41,8 @@ class GermanPack(LanguagePack):
     months = _MONTHS
     negation = ["nicht", "kein", "keine", "keinen", "nie", "niemals", "ohne",
                 "weder", "nichts"]
+    negation_implicit = ["verboten", "untersagt", "unzulässig", "ausgeschlossen",
+                         "unmöglich", "abgelehnt", "verweigert", "illegal"]
     obligation = ["muss", "müssen", "soll", "sollen", "erforderlich",
                   "verpflichtet", "notwendig"]
     condition = ["wenn", "falls", "außer", "sofern", "es sei denn"]
